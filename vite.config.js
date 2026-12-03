@@ -93,5 +93,6 @@ function weiboProxyPlugin() {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [vue(), weiboProxyPlugin()]
 })
