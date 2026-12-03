@@ -106,15 +106,13 @@ function saveAndClose(i) {
   border: none;
   border-radius: 6px;
   font-size: 14px;
-  background: var(--card);
-  box-shadow: var(--shadow);
-  color: var(--text);
-  font-weight: 600;
+  background: var(--grad);
+  color: #fff;
   cursor: pointer;
 }
 
 .upload-btn:hover {
-  filter: brightness(1.02);
+  filter: brightness(1.05);
 }
 
 .img-cards {

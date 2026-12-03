@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import { useRepost } from '../composables/repost'
 import { todayStr } from '../composables/store'
 
-const { state, dayTotals } = useRepost()
+const { state, linkDay, screenshotDay } = useRepost()
 
 const today = todayStr()
 const now = new Date()
@@ -30,11 +30,6 @@ function listSum(list) {
   }, 0)
 }
 
-const linkDay = computed(() =>
-  Object.fromEntries(dayTotals.value.map((d) => [d.date, d.count]))
-)
-
-const screenshotDay = computed(() => imgDayMap(state.screenshot))
 const commentDay = computed(() => imgDayMap(state.comments))
 const buildingDay = computed(() => imgDayMap(state.building))
 

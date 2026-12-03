@@ -7,15 +7,16 @@ import ImageCards from './ImageCards.vue'
 const {
   state,
   latestCount,
-  fetchCount,
-  addLink,
-  removeLink,
-  refreshAll,
+  fetchCard,
+  removeCard,
+  submitCard,
+  saveCardEdit,
+  setCardImage,
   addImageList,
   removeImageItem,
   saveImageItem,
-  todayTotal,
-  total
+  todayLinkTotal,
+  todayShotTotal
 } = useRepost()
 
 const modules = [
@@ -25,12 +26,6 @@ const modules = [
 ]
 const activeModule = ref('forward')
 
-const subTabs = [
-  { key: 'link', label: '链接' },
-  { key: 'screenshot', label: '截图' }
-]
-const subTab = ref('link')
-
 const aimanTabs = [
   { key: 'sign', label: '签到' },
   { key: 'building', label: '盖楼' }
@@ -39,27 +34,39 @@ const aimanTab = ref('sign')
 
 const today = todayStr()
 
-function imgSum(list) {
-  return list.reduce((sum, it) => {
-    if (it.date !== today) return sum
+const screenshotTotal = computed(() =>
+  state.screenshot.reduce((sum, it) => {
     const n = Number(it.count)
     return sum + (Number.isFinite(n) ? n : 0)
   }, 0)
-}
+)
 
-const todayScreenshot = computed(() => imgSum(state.screenshot))
+const commentTotal = computed(() =>
+  state.comments.reduce((sum, it) => {
+    const n = Number(it.count)
+    return sum + (Number.isFinite(n) ? n : 0)
+  }, 0)
+)
 
-const commentTotal = computed(() => imgSum(state.comments))
+const signTotal = computed(() =>
+  state.sign.reduce((sum, it) => {
+    const n = Number(it.count)
+    return sum + (Number.isFinite(n) ? n : 0)
+  }, 0)
+)
 
-const signTotal = computed(() => imgSum(state.sign))
-
-const buildingTotal = computed(() => imgSum(state.building))
+const buildingTotal = computed(() =>
+  state.building.reduce((sum, it) => {
+    const n = Number(it.count)
+    return sum + (Number.isFinite(n) ? n : 0)
+  }, 0)
+)
 
 const moduleStats = computed(() => {
   if (activeModule.value === 'forward') {
     return [
-      { label: '今日链接', value: todayTotal.value },
-      { label: '今日截图', value: todayScreenshot.value }
+      { label: '今日链接', value: todayLinkTotal.value },
+      { label: '今日截图', value: todayShotTotal.value }
     ]
   }
   if (activeModule.value === 'comment') {
@@ -75,8 +82,63 @@ const moduleStats = computed(() => {
 })
 
 const anyBusy = computed(() =>
-  state.links.some((l) => state.busy[l.id])
+  state.cards.some((c) => state.busy[c.uid])
 )
+
+const dialogImgEl = ref(null)
+const editUid = ref(null)
+const editUrl = ref('')
+const editNum = ref('')
+
+async function onDialogImagePick(e) {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file || !file.type.startsWith('image/')) return
+  const reader = new FileReader()
+  reader.onload = () => (state.dialogImg = reader.result)
+  reader.readAsDataURL(file)
+}
+
+async function dialogConfirm() {
+  const ok = await submitCard({ img: state.dialogImg, url: state.dialogUrl })
+  if (!ok) return
+  state.dialogOpen = false
+  state.dialogImg = null
+  state.dialogUrl = ''
+  state.error = ''
+}
+
+function isEditing(card) {
+  return editUid.value === card.uid
+}
+
+async function saveAndClose(card) {
+  state.error = ''
+  const ok = await saveCardEdit(card, {
+    url: editUrl.value,
+    count: editNum.value
+  })
+  if (!ok) return
+  editUid.value = null
+  editUrl.value = ''
+  editNum.value = ''
+}
+
+function startEdit(card) {
+  editUid.value = card.uid
+  editUrl.value = card.linkUrl || ''
+  editNum.value = card.history?.[today] ?? ''
+}
+
+function onCardImgPick(card, e) {
+  const file = e.target.files[0]
+  e.target.value = ''
+  if (!file || !file.type.startsWith('image/')) return
+  const reader = new FileReader()
+  reader.onload = () => setCardImage(card, reader.result)
+  reader.readAsDataURL(file)
+}
+
 </script>
 
 <template>
@@ -101,101 +163,138 @@ const anyBusy = computed(() =>
     </div>
 
     <template v-if="activeModule === 'forward'">
-      <nav class="sub-tabs">
-        <template v-for="(t, i) in subTabs" :key="t.key">
-          <button
-            class="sub-tab"
-            :class="{ active: subTab === t.key }"
-            @click="subTab = t.key"
-          >
-            {{ t.label }}
-          </button>
-          <span v-if="i < subTabs.length - 1" class="sub-divider">｜</span>
-        </template>
-      </nav>
+      <button class="btn add-btn" @click="state.dialogOpen = true">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 5v14" />
+          <path d="M5 12h14" />
+        </svg>
+        新增数据
+      </button>
 
-      <div v-if="subTab === 'link'" class="card input-card">
-        <div class="input-row">
-          <input
-            v-model="state.newUrl"
-            class="url-input"
-            placeholder="输入微博链接，如 https://weibo.com/bbb/aaa"
-            @keyup.enter="addLink"
-          />
-          <button class="btn" @click="addLink">添加链接</button>
-        </div>
-        <p v-if="state.error" class="error">{{ state.error }}</p>
-      </div>
-
-      <div v-if="subTab === 'link'" class="card list-card">
-        <div class="list-head">
-          <h2 class="list-title">已添加链接</h2>
-          <button
-            v-if="state.links.length"
-            class="icon-btn"
-            :class="{ disabled: anyBusy }"
-            :disabled="anyBusy"
-            title="批量刷新"
-            @click="refreshAll"
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-              <path d="M21 3v6h-6" />
+      <div v-if="state.cards.length" class="img-cards">
+        <div v-for="(c, i) in state.cards" :key="c.uid" class="card img-card">
+          <div v-if="c.img" class="img-wrap">
+            <img :src="c.img" alt="" class="img-view" />
+            <span class="img-tag">{{ i + 1 }}</span>
+            <button class="img-close" title="删除" @click="removeCard(c)">
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                <path d="M18 6L6 18" />
+                <path d="M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <label v-else class="img-empty">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
             </svg>
-          </button>
-        </div>
-        <ul v-if="state.links.length" class="link-list">
-          <li v-for="l in state.links" :key="l.id" class="link-item">
-            <div class="row">
+            暂无
+            <input type="file" accept="image/*" hidden @change="onCardImgPick(c, $event)" />
+          </label>
+          <div class="card-body" :class="{ 'no-img': !c.img }">
+            <div class="link-row">
+              <input
+                v-if="isEditing(c) && !state.busy[c.uid]"
+                v-model="editUrl"
+                class="tag-input"
+                type="text"
+                placeholder="微博链接（留空保持不变）"
+              />
               <a
+                v-else-if="c.linkId"
                 class="idx-link"
-                :href="l.url"
+                :href="c.linkUrl"
                 target="_blank"
                 rel="noopener"
-                :title="l.url"
-                >{{ l.id }}</a
+                :title="c.linkUrl"
               >
-              <div class="row-right">
-                <span class="count" :class="{ loading: state.busy[l.id] }">
-                  <template v-if="state.busy[l.id]">抓取中…</template>
-                  <template v-else-if="latestCount(l)">{{ latestCount(l).count }}</template>
-                  <template v-else>—</template>
-                </span>
-                <div class="ops">
-                  <button
-                    class="icon-btn"
-                    :class="{ disabled: state.busy[l.id] }"
-                    :disabled="state.busy[l.id]"
-                    title="刷新"
-                    @click="fetchCount(l)"
-                  >
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                      <path d="M21 3v6h-6" />
-                    </svg>
-                  </button>
-                  <button class="icon-btn danger" title="删除" @click="removeLink(l)">
-                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                {{ c.linkId }}
+              </a>
+              <span v-else class="idx-link empty-tag">暂无</span>
+            </div>
+
+            <div v-if="isEditing(c) && !state.busy[c.uid]" class="count-row">
+              <input
+                v-model="editNum"
+                class="num-row"
+                type="number"
+                placeholder="数字"
+              />
+              <button class="btn img-save" @click="saveAndClose(c)">保存</button>
+            </div>
+
+            <div v-else class="count-row">
+              <span class="count" :class="{ loading: state.busy[c.uid] }">
+                <template v-if="state.busy[c.uid]">抓取中…</template>
+                <template v-else-if="latestCount(c)">{{ latestCount(c).count }}</template>
+                <template v-else>—</template>
+              </span>
+              <button
+                class="icon-btn refresh"
+                :class="{ disabled: !c.linkId || state.busy[c.uid] }"
+                :disabled="!c.linkId || state.busy[c.uid]"
+                title="更新"
+                @click="fetchCard(c)"
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <path d="M21 3v6h-6" />
+                </svg>
+              </button>
+              <button class="icon-btn" title="编辑" @click="startEdit(c)">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+                </svg>
+              </button>
+            </div>
+            <p v-if="isEditing(c) && state.error && !state.busy[c.uid]" class="error">{{ state.error }}</p>
+          </div>
+        </div>
+      </div>
+      <p v-else class="tip empty">暂无记录，点击「新增微博」上传截图或添加链接</p>
+
+      <teleport to="body">
+        <transition name="dlg">
+          <div v-if="state.dialogOpen" class="mask" @click="state.dialogOpen = false">
+            <div class="dialog" @click.stop>
+              <div class="dlg-title">新增微博</div>
+              <div class="dlg-body">
+                <div class="upload-preview" v-if="state.dialogImg">
+                  <img :src="state.dialogImg" alt="" />
+                  <button class="img-close" @click="state.dialogImg = null">
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                       <path d="M18 6L6 18" />
                       <path d="M6 6l12 12" />
                     </svg>
                   </button>
                 </div>
+                <button v-else class="btn upload-btn" @click="dialogImgEl.click()">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <path d="M17 8l-5-5-5 5" />
+                    <path d="M12 3v12" />
+                  </svg>
+                  上传图片
+                </button>
+                <input ref="dialogImgEl" type="file" accept="image/*" hidden @change="onDialogImagePick" />
+                <label class="dlg-field">
+                  <span>微博链接（可选，提交后自动抓取转发数）</span>
+                  <input
+                    v-model="state.dialogUrl"
+                    placeholder="https://weibo.com/bbb/aaa"
+                  />
+                </label>
+                <p v-if="state.error" class="error">{{ state.error }}</p>
+              </div>
+              <div class="dlg-actions">
+                <button class="dlg-cancel" @click="state.dialogOpen = false">取消</button>
+                <button class="dlg-ok" @click="dialogConfirm">提交</button>
               </div>
             </div>
-          </li>
-        </ul>
-        <p v-else class="tip">尚未添加链接，每天发布新的微博链接后在此输入即可</p>
-      </div>
-
-      <ImageCards
-        v-if="subTab === 'screenshot'"
-        data-key="screenshot"
-        :items="state.screenshot"
-        @add="(f) => addImageList('screenshot', f)"
-        @remove="(i) => removeImageItem('screenshot', i)"
-        @save="(i, d) => saveImageItem('screenshot', i, d)"
-      />
+          </div>
+        </transition>
+      </teleport>
     </template>
 
     <template v-if="activeModule === 'comment'">
@@ -274,6 +373,271 @@ const anyBusy = computed(() =>
   font-weight: 600;
 }
 
+.stat-grid {
+  grid-template-columns: 1fr 1fr;
+}
+
+section > .stat-grid {
+  margin-bottom: 22px;
+}
+
+.stat-grid .stat {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+.stat-grid .stat span {
+  color: #868686;
+}
+
+.stat-grid .stat strong {
+  color: var(--text);
+}
+
+.add-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 0;
+  font-size: 14px;
+  border-radius: 6px;
+  background: var(--grad);
+  color: #fff;
+  cursor: pointer;
+  margin-bottom: 12px;
+}
+
+.add-btn:hover {
+  filter: brightness(1.05);
+}
+
+.img-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.img-card {
+  padding: 10px;
+}
+
+.img-view {
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+}
+
+.img-wrap {
+  position: relative;
+  border-radius: 8px;
+}
+
+.img-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 12px;
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.img-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.img-close:hover {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.card-body {
+  margin-top: 10px;
+}
+
+.card-body.no-img {
+  margin-top: 12px;
+}
+
+.img-empty {
+  height: 140px;
+  background: #f0f0f2;
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #b9bcc8;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.img-empty:hover {
+  background: #e9e9ee;
+}
+
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  min-width: 0;
+}
+
+.tag-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.tag-input:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.idx-link {
+  color: #ff8f40;
+  font-weight: 600;
+  text-decoration: none;
+  background: linear-gradient(
+    135deg,
+    rgba(253, 142, 198, 0.12),
+    rgba(255, 143, 64, 0.12)
+  );
+  border-radius: 6px;
+  padding: 5px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+.idx-link:hover {
+  background: linear-gradient(
+    135deg,
+    rgba(253, 142, 198, 0.24),
+    rgba(255, 143, 64, 0.24)
+  );
+}
+
+.empty-tag {
+  color: #b9bcc8;
+  background: #f0f0f2;
+}
+
+.num-row {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--text);
+  text-align: right;
+}
+
+.num-row:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.count-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  min-height: 30px;
+}
+
+.count-row .icon-btn {
+  width: 26px;
+  height: 26px;
+  color: var(--text);
+  margin-left: auto;
+  flex: none;
+}
+
+.count-row .icon-btn + .icon-btn {
+  margin-left: 0;
+}
+
+.count-row .icon-btn.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.count {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.count.loading {
+  color: #b9bcc8;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.link-row .icon-btn {
+  width: 26px;
+  height: 26px;
+  color: var(--text);
+  flex: none;
+}
+
+.link-row .icon-btn.disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.img-save {
+  flex: none;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  font-size: 12px;
+  border: none;
+  border-radius: 6px;
+  background: var(--grad);
+  color: #fff;
+  cursor: pointer;
+}
+
+.img-save:hover {
+  filter: brightness(1.05);
+}
+
 .sub-tabs {
   display: flex;
   gap: 8px;
@@ -302,88 +666,124 @@ const anyBusy = computed(() =>
   font-size: 13px;
 }
 
-.list-head {
+.empty {
+  text-align: center;
+  margin-top: 20px;
+}
+
+.mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(74, 42, 58, 0.4);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: center;
+  z-index: 100;
+  padding: 24px;
+}
+
+.dialog {
+  width: 380px;
+  max-width: 100%;
+  background: var(--card);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 12px 40px rgba(74, 42, 58, 0.25);
+}
+
+.dlg-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #000;
+  text-align: center;
+  margin-bottom: 16px;
+}
+
+.upload-preview {
+  position: relative;
+  border-radius: 8px;
   margin-bottom: 12px;
 }
 
-.list-title {
-  font-size: 14px;
-  margin: 0;
-  color: var(--ok);
+.upload-preview img {
+  width: 100%;
+  max-height: 160px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
 }
 
-.idx-link {
-  color: #ff8f40;
-  font-weight: 600;
-  text-decoration: none;
-  background: linear-gradient(
-    135deg,
-    rgba(253, 142, 198, 0.12),
-    rgba(255, 143, 64, 0.12)
-  );
+.dlg-field {
+  display: block;
+  margin-top: 10px;
+}
+
+.dlg-field span {
+  display: block;
+  font-size: 12px;
+  color: #868686;
+  margin-bottom: 6px;
+}
+
+.dlg-field input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 3px 10px;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: 14px;
 }
 
-.idx-link:hover {
-  background: linear-gradient(
-    135deg,
-    rgba(253, 142, 198, 0.24),
-    rgba(255, 143, 64, 0.24)
-  );
+.dlg-field input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(253, 142, 198, 0.25);
 }
 
-.row-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.row-right .count {
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.row-right .count.loading {
-  color: #b9bcc8;
+.error {
+  color: var(--text);
   font-size: 13px;
-  font-weight: 400;
+  margin: 10px 0 0;
 }
 
-.stat-grid {
-  grid-template-columns: 1fr 1fr;
-}
-
-section > .stat-grid {
-  margin-bottom: 22px;
-}
-
-.stat-grid .stat {
+.dlg-actions {
   display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
+  gap: 10px;
+  margin-top: 18px;
 }
 
-.stat-grid .stat span {
+.dlg-cancel,
+.dlg-ok {
+  flex: 1;
+  padding: 10px 0;
+  border-radius: 8px;
+  font-size: 14px;
+  cursor: pointer;
+  border: none;
+}
+
+.dlg-cancel {
+  background: var(--bg);
   color: #868686;
 }
 
-.stat-grid .stat strong {
-  color: var(--text);
+.dlg-ok {
+  background: var(--grad);
+  color: #fff;
+  font-weight: 600;
 }
 
-.input-card {
-  margin-bottom: 12px;
+.dlg-ok:hover {
+  filter: brightness(1.05);
+}
+
+.dlg-enter-active,
+.dlg-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.dlg-enter-from,
+.dlg-leave-to {
+  opacity: 0;
 }
 </style>
