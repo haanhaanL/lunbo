@@ -11,6 +11,7 @@ const state = reactive({
   building: [],
   dialogOpen: false,
   dialogImg: null,
+  dialogCount: '',
   dialogUrl: '',
   error: '',
   busy: {}
@@ -41,7 +42,7 @@ function newUid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
 }
 
-async function submitCard({ img, url }) {
+async function submitCard({ img, url, count }) {
   img = img || null
   let link = null
   if (url && url.trim()) {
@@ -56,9 +57,16 @@ async function submitCard({ img, url }) {
     }
     link = { id, url: url.trim().replace(/[?#].*$/, '') }
   }
-  if (!img && !link) {
-    state.error = '请上传图片或填写链接，至少一项'
+  if (!img && !link && (count === '' || count == null)) {
+    state.error = '请至少填写其中一项'
     return false
+  }
+  if (count !== '' && count != null) {
+    const n = Number(count)
+    if (!Number.isFinite(n) || n < 0) {
+      state.error = '转发数不能小于 0'
+      return false
+    }
   }
   state.error = ''
   const card = {
@@ -69,6 +77,9 @@ async function submitCard({ img, url }) {
     history: {}
   }
   state.cards.push(card)
+  if (count !== '' && count != null) {
+    card.history[todayStr()] = Number(count)
+  }
   persist()
   if (link) await fetchCard(card)
   return true
@@ -178,26 +189,16 @@ async function saveCardEdit(card, { url, count }) {
   return true
 }
 
-const todayLinkTotal = computed(() =>
+const todayRepost = computed(() =>
   state.cards.reduce((sum, c) => {
-    if (!c.linkId) return sum
     const n = Number(c.history?.[todayStr()])
     return sum + (Number.isFinite(n) ? n : 0)
   }, 0)
 )
 
-const todayShotTotal = computed(() =>
-  state.cards.reduce((sum, c) => {
-    if (c.linkId) return sum
-    const n = Number(c.history?.[todayStr()])
-    return sum + (Number.isFinite(n) ? n : 0)
-  }, 0)
-)
-
-function dayMap(linkOnly) {
+function dayMap() {
   const map = {}
   for (const c of state.cards) {
-    if (linkOnly ? !c.linkId : c.linkId) continue
     for (const [date, count] of Object.entries(c.history || {})) {
       const n = Number(count)
       if (Number.isFinite(n)) map[date] = (map[date] || 0) + n
@@ -206,8 +207,7 @@ function dayMap(linkOnly) {
   return map
 }
 
-const linkDay = computed(() => dayMap(true))
-const screenshotDay = computed(() => dayMap(false))
+const repostDay = computed(() => dayMap())
 
 function loadImages(user, key) {
   try {
@@ -314,10 +314,8 @@ export function useRepost() {
     removeCard,
     saveCount,
     saveCardEdit,
-    todayLinkTotal,
-    todayShotTotal,
-    linkDay,
-    screenshotDay,
+    todayRepost,
+    repostDay,
     addImageList,
     removeImageItem,
     saveImageItem,

@@ -15,8 +15,7 @@ const {
   addImageList,
   removeImageItem,
   saveImageItem,
-  todayLinkTotal,
-  todayShotTotal
+  todayRepost
 } = useRepost()
 
 const modules = [
@@ -33,13 +32,6 @@ const aimanTabs = [
 const aimanTab = ref('sign')
 
 const today = todayStr()
-
-const screenshotTotal = computed(() =>
-  state.screenshot.reduce((sum, it) => {
-    const n = Number(it.count)
-    return sum + (Number.isFinite(n) ? n : 0)
-  }, 0)
-)
 
 const commentTotal = computed(() =>
   state.comments.reduce((sum, it) => {
@@ -64,10 +56,7 @@ const buildingTotal = computed(() =>
 
 const moduleStats = computed(() => {
   if (activeModule.value === 'forward') {
-    return [
-      { label: '今日链接', value: todayLinkTotal.value },
-      { label: '今日截图', value: todayShotTotal.value }
-    ]
+    return [{ label: '今日转发', value: todayRepost.value }]
   }
   if (activeModule.value === 'comment') {
     return [{ label: '今日评论', value: commentTotal.value }]
@@ -100,11 +89,12 @@ async function onDialogImagePick(e) {
 }
 
 async function dialogConfirm() {
-  const ok = await submitCard({ img: state.dialogImg, url: state.dialogUrl })
+  const ok = await submitCard({ img: state.dialogImg, url: state.dialogUrl, count: state.dialogCount })
   if (!ok) return
   state.dialogOpen = false
   state.dialogImg = null
   state.dialogUrl = ''
+  state.dialogCount = ''
   state.error = ''
 }
 
@@ -252,37 +242,49 @@ function onCardImgPick(card, e) {
           </div>
         </div>
       </div>
-      <p v-else class="tip empty">暂无记录，点击「新增微博」上传截图或添加链接</p>
+      <p v-else class="tip empty">暂无记录，点击「新增数据」上传截图或添加链接</p>
 
       <teleport to="body">
         <transition name="dlg">
           <div v-if="state.dialogOpen" class="mask" @click="state.dialogOpen = false">
             <div class="dialog" @click.stop>
-              <div class="dlg-title">新增微博</div>
+              <div class="dlg-title">新增数据</div>
+              <p class="dlg-hint">截图和微博链接至少填一项</p>
               <div class="dlg-body">
-                <div class="upload-preview" v-if="state.dialogImg">
-                  <img :src="state.dialogImg" alt="" />
-                  <button class="img-close" @click="state.dialogImg = null">
-                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-                      <path d="M18 6L6 18" />
-                      <path d="M6 6l12 12" />
-                    </svg>
-                  </button>
-                </div>
-                <button v-else class="btn upload-btn" @click="dialogImgEl.click()">
-                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <path d="M17 8l-5-5-5 5" />
-                    <path d="M12 3v12" />
-                  </svg>
-                  上传图片
-                </button>
-                <input ref="dialogImgEl" type="file" accept="image/*" hidden @change="onDialogImagePick" />
                 <label class="dlg-field">
-                  <span>微博链接（可选，提交后自动抓取转发数）</span>
+                  <span>截图</span>
+                  <label class="shot-pick" :class="{ filled: state.dialogImg }">
+                    <img v-if="state.dialogImg" :src="state.dialogImg" alt="" />
+                    <span v-else class="shot-ph">上传图片</span>
+                    <button
+                      v-if="state.dialogImg"
+                      class="shot-del"
+                      type="button"
+                      title="删除"
+                      @click.stop.prevent="state.dialogImg = null"
+                    >
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                        <path d="M18 6L6 18" />
+                        <path d="M6 6l12 12" />
+                      </svg>
+                    </button>
+                    <input ref="dialogImgEl" type="file" accept="image/*" hidden @change="onDialogImagePick" />
+                  </label>
+                </label>
+                <label class="dlg-field">
+                  <span>微博链接</span>
                   <input
                     v-model="state.dialogUrl"
                     placeholder="https://weibo.com/bbb/aaa"
+                  />
+                </label>
+                <label class="dlg-field">
+                  <span>转发数</span>
+                  <input
+                    v-model="state.dialogCount"
+                    min="0"
+                    type="number"
+                    placeholder="数字"
                   />
                 </label>
                 <p v-if="state.error" class="error">{{ state.error }}</p>
@@ -508,11 +510,16 @@ section > .stat-grid {
   flex: 1 1 auto;
   min-width: 0;
   height: 30px;
-  padding: 4px 8px;
+  padding: 4px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--text);
+  text-align: left;
+}
+
+.tag-input::placeholder {
+  color: #b9bcc8;
 }
 
 .tag-input:focus {
@@ -552,6 +559,8 @@ section > .stat-grid {
 .empty-tag {
   color: #b9bcc8;
   background: #f0f0f2;
+  font-weight: 400;
+  font-size: 12px;
 }
 
 .num-row {
@@ -561,9 +570,13 @@ section > .stat-grid {
   padding: 4px 8px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  font-size: 14px;
+  font-size: 13px;
   color: var(--text);
-  text-align: right;
+  text-align: left;
+}
+
+.num-row::placeholder {
+  color: #b9bcc8;
 }
 
 .num-row:focus {
@@ -692,26 +705,19 @@ section > .stat-grid {
   box-shadow: 0 12px 40px rgba(74, 42, 58, 0.25);
 }
 
+.dlg-hint {
+  font-size: 12px;
+  color: #868686;
+  text-align: center;
+  margin: -8px 0 14px;
+}
+
 .dlg-title {
   font-size: 16px;
   font-weight: 600;
-  color: #000;
+  color: #333;
   text-align: center;
   margin-bottom: 16px;
-}
-
-.upload-preview {
-  position: relative;
-  border-radius: 8px;
-  margin-bottom: 12px;
-}
-
-.upload-preview img {
-  width: 100%;
-  max-height: 160px;
-  object-fit: cover;
-  border-radius: 8px;
-  display: block;
 }
 
 .dlg-field {
@@ -734,6 +740,10 @@ section > .stat-grid {
   font-size: 14px;
 }
 
+.dlg-field input::placeholder {
+  color: #b9bcc8;
+}
+
 .dlg-field input:focus {
   outline: none;
   border-color: var(--primary);
@@ -744,6 +754,59 @@ section > .stat-grid {
   color: var(--text);
   font-size: 13px;
   margin: 10px 0 0;
+}
+
+.shot-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 90px;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.shot-pick:hover {
+  border-color: var(--primary);
+  background: #fff0f7;
+}
+
+.shot-pick.filled {
+  border-style: solid;
+}
+
+.shot-pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shot-ph {
+  font-size: 13px;
+  color: #b9bcc8;
+}
+
+.shot-del {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.shot-del:hover {
+  background: rgba(0, 0, 0, 0.65);
 }
 
 .dlg-actions {

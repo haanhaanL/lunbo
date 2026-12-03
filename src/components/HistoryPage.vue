@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import { useRepost } from '../composables/repost'
 import { todayStr } from '../composables/store'
 
-const { state, linkDay, screenshotDay } = useRepost()
+const { state, repostDay } = useRepost()
 
 const today = todayStr()
 const now = new Date()
@@ -34,7 +34,7 @@ const commentDay = computed(() => imgDayMap(state.comments))
 const buildingDay = computed(() => imgDayMap(state.building))
 
 function dailyRepost(date) {
-  return Math.max(linkDay.value[date] || 0, screenshotDay.value[date] || 0)
+  return repostDay.value[date] || 0
 }
 
 function dayData(date) {
@@ -47,10 +47,7 @@ function dayData(date) {
 
 const totalCards = computed(() => {
   let repost = 0
-  for (const date of Object.keys(linkDay.value)) repost += dailyRepost(date)
-  for (const date of Object.keys(screenshotDay.value)) {
-    if (!(date in linkDay.value)) repost += dailyRepost(date)
-  }
+  for (const date of Object.keys(repostDay.value)) repost += dailyRepost(date)
   return [
     { label: '总转发', value: repost },
     { label: '总评论', value: listSum(state.comments) },
@@ -70,13 +67,8 @@ function monthSum(map) {
 
 const monthTotals = computed(() => {
   let repost = 0
-  for (const date of Object.keys(linkDay.value)) {
+  for (const date of Object.keys(repostDay.value)) {
     if (date.startsWith(monthKey.value)) repost += dailyRepost(date)
-  }
-  for (const date of Object.keys(screenshotDay.value)) {
-    if (date.startsWith(monthKey.value) && !(date in linkDay.value)) {
-      repost += dailyRepost(date)
-    }
   }
   return [
     { label: '月转发', value: repost },
