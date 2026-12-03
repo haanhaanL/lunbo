@@ -1,0 +1,196 @@
+.card {
+  background: var(--card);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+}
+
+.url-input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.url-input::placeholder {
+  color: #b9bcc8;
+}
+
+.btn {
+  border: none;
+  background: var(--grad);
+  color: #fff;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.btn.small {
+  padding: 5px 10px;
+  font-size: 13px;
+}
+
+.btn.ghost {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.error {
+  color: var(--primary-dark);
+  font-size: 13px;
+  margin: 10px 0 0;
+}
+
+.link-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.link-item {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.link-item:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.idx {
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg);
+  border-radius: 4px;
+  padding: 2px 6px;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.link {
+  color: #1d6fd8;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.count {
+  font-weight: 600;
+  color: var(--ok);
+  font-size: 14px;
+}
+
+.count em {
+  font-style: normal;
+  font-weight: 400;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.count.loading {
+  color: var(--text);
+}
+
+.ops {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.icon-btn:hover {
+  background: var(--bg);
+  color: var(--primary);
+}
+
+.icon-btn.danger:hover {
+  color: var(--primary-dark);
+}
+
+.icon-btn.disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chip {
+  font-size: 12px;
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 4px;
+  padding: 2px 8px;
+}
+
+.tip {
+  color: var(--text);
+  font-size: 13px;
+  margin-bottom: 0;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.stat-grid .stat strong {
+  display: block;
+  font-size: 22px;
+  color: var(--text);
+}
+
+.stat-grid .stat span {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.section-title {
+  font-size: 15px;
+  margin: 0 0 12px;
+}
+
+section > :not(:last-child) {
+  margin-bottom: 12px;
+}

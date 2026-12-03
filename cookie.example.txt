@@ -1,0 +1,1 @@
+用浏览器登录 https://weibo.com 后，按 F12 -> Network 复制任意请求的 Cookie 请求头整串，粘贴到本文件并保存，然后重启 npm run dev 即可。
