@@ -61,7 +61,7 @@ watch(currentUser, (u) => loadFor(u), { immediate: true })
           @click="page = n.key"
         >
           <template v-if="n.key === 'today'">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
               <circle cx="12" cy="12" r="4.5" />
               <g stroke="currentColor" stroke-width="2" stroke-linecap="round">
                 <path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" />
@@ -69,13 +69,13 @@ watch(currentUser, (u) => loadFor(u), { immediate: true })
             </svg>
           </template>
           <template v-else-if="n.key === 'history'">
-            <svg viewBox="0 0 24 24" width="22" height="22">
+            <svg viewBox="0 0 24 24" width="18" height="18">
               <circle cx="12" cy="12" r="9" fill="currentColor" />
               <path d="M12 7.5V12l3 2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </template>
           <template v-else>
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
               <circle cx="12" cy="7.5" r="4.5" />
               <path d="M4 20.5a8 8 0 0 1 16 0v.5H4z" />
             </svg>
@@ -93,7 +93,7 @@ watch(currentUser, (u) => loadFor(u), { immediate: true })
 .shell {
   max-width: 640px;
   margin: 0 auto;
-  padding: 20px 16px 90px;
+  padding: 20px 16px 64px;
   min-height: 100vh;
   box-sizing: border-box;
 }
@@ -128,7 +128,7 @@ watch(currentUser, (u) => loadFor(u), { immediate: true })
   right: 0;
   background: var(--card);
   box-shadow: 0 -6px 20px rgba(253, 142, 198, 0.16);
-  padding: 6px 0 max(6px, env(safe-area-inset-bottom));
+  padding: 3px 0 max(3px, env(safe-area-inset-bottom));
   z-index: 10;
 }
 
@@ -143,13 +143,13 @@ watch(currentUser, (u) => loadFor(u), { immediate: true })
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: 1px;
   border: none;
   background: transparent;
   color: #b9bcc8;
   cursor: pointer;
-  font-size: 12px;
-  padding: 4px 0;
+  font-size: 11px;
+  padding: 3px 0;
 }
 
 .nav-item.active {

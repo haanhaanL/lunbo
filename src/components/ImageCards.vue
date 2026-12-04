@@ -59,7 +59,7 @@ function saveAndClose(i) {
     <div v-for="(it, i) in items" :key="i" class="card img-card">
       <div class="img-wrap">
         <img :src="it.img" alt="" class="img-view" />
-        <span class="img-tag">图片{{ i + 1 }}</span>
+        <span class="img-tag">{{ i + 1 }}</span>
         <button class="img-close" title="删除" @click="emit('remove', i)">
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
             <path d="M18 6L6 18" />

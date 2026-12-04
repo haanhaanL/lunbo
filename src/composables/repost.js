@@ -13,6 +13,7 @@ const state = reactive({
   archive: { repost: {}, comment: {}, sign: {}, building: {} },
   dialogOpen: false,
   dialogModule: 'forward',
+  editingUid: null,
   dialogImg: null,
   dialogCount: '',
   dialogUrl: '',
@@ -280,6 +281,40 @@ function setImageListImg(key, index, dataURL) {
   persist()
 }
 
+function applyImageEdit(key, uid, { img, count }) {
+  const list = imageList(key)
+  if (!list) return false
+  const it = list.find((x) => x.uid === uid)
+  if (!it) return false
+  if (img) it.img = img
+  it.count = count === '' || count == null ? null : Number(count)
+  persist()
+  return true
+}
+
+function applyCardEdit(uid, { img, url, count }) {
+  const card = state.cards.find((c) => c.uid === uid)
+  if (!card) return false
+  if (url && url.trim()) {
+    const id = parseId(url)
+    if (!id) {
+      state.error = '链接格式不正确，请输入正确链接，如 https://weibo.com/bbb/aaa'
+      return false
+    }
+    if (state.cards.some((c) => c.uid !== uid && c.linkId === id)) {
+      state.error = '该微博已在卡片列表中'
+      return false
+    }
+    card.linkId = id
+    card.linkUrl = url.trim().replace(/[?#].*$/, '')
+  }
+  if (img) card.img = img
+  if (!card.history) card.history = {}
+  card.history[todayStr()] = count === '' || count == null ? null : Number(count)
+  persist()
+  return true
+}
+
 function setCardImage(card, dataURL) {
   card.img = dataURL
   if (!card.history) card.history = {}
@@ -293,6 +328,7 @@ export function loadFor(user) {
   state.day = ''
   state.dialogOpen = false
   state.dialogModule = 'forward'
+  state.editingUid = null
   state.dialogImg = null
   state.dialogUrl = ''
   state.error = ''
@@ -350,6 +386,9 @@ export function useRepost() {
     saveImageItem,
     submitImage,
     setImageListImg,
+    applyImageEdit,
+    applyCardEdit,
+    newUid,
     setCardImage
   }
 }

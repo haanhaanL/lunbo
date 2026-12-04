@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRepost } from '../composables/repost'
 import { confirmModal } from '../composables/confirm'
 
@@ -7,22 +7,21 @@ const props = defineProps({
   dataKey: { type: String, required: true }
 })
 
-const { state, removeImageItem, saveImageItem, setImageListImg } = useRepost()
+const { state, removeImageItem, setImageListImg, newUid } = useRepost()
 
-const items = computed(() => state[props.dataKey] || [])
+const items = computed(
+  () => state[{ comment: 'comments', sign: 'sign', building: 'building' }[props.dataKey]] || []
+)
 
-const editing = ref(-1)
-const draft = ref('')
-
-function startEdit(i) {
-  editing.value = i
-  draft.value = items.value[i]?.count ?? ''
-}
-
-function saveAndClose(i) {
-  saveImageItem(props.dataKey, i, draft.value)
-  editing.value = -1
-  draft.value = ''
+function startEdit(it) {
+  if (!it.uid) it.uid = newUid()
+  state.dialogModule = props.dataKey
+  state.editingUid = it.uid
+  state.dialogImg = it.img
+  state.dialogUrl = ''
+  state.dialogCount = it.count ?? ''
+  state.error = ''
+  state.dialogOpen = true
 }
 
 async function removeEntry(i) {
@@ -47,12 +46,6 @@ function onImgPick(i, e) {
       <div v-if="it.img" class="img-wrap">
         <img :src="it.img" alt="" class="img-view" />
         <span class="img-tag">{{ i + 1 }}</span>
-        <button class="img-close" title="删除" @click="removeEntry(i)">
-          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <path d="M18 6L6 18" />
-            <path d="M6 6l12 12" />
-          </svg>
-        </button>
       </div>
       <label v-else class="img-empty">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -63,14 +56,16 @@ function onImgPick(i, e) {
         暂无
         <input type="file" accept="image/*" hidden @change="onImgPick(i, $event)" />
       </label>
+      <button class="icon-btn close-btn danger" title="删除" @click="removeEntry(i)">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <path d="M18 6L6 18" />
+          <path d="M6 6l12 12" />
+        </svg>
+      </button>
       <div class="card-body" :class="{ 'no-img': !it.img }">
-        <div v-if="editing === i" class="count-row">
-          <input v-model="draft" class="num-row" type="number" placeholder="数字" />
-          <button class="btn img-save" @click="saveAndClose(i)">保存</button>
-        </div>
-        <div v-else class="count-row">
+        <div class="count-row">
           <span class="count">{{ it.count ?? '—' }}</span>
-          <button class="icon-btn" title="编辑" @click="startEdit(i)">
+          <button class="icon-btn" title="编辑" @click="startEdit(it)">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
             </svg>
@@ -87,17 +82,21 @@ function onImgPick(i, e) {
 <style scoped>
 .img-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: 1fr;
+  gap: 10px;
 }
 
 .img-card {
   padding: 10px;
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  position: relative;
 }
 
 .img-view {
-  width: 100%;
-  height: 140px;
+  width: 88px;
+  height: 88px;
   object-fit: cover;
   border-radius: 8px;
   display: block;
@@ -105,26 +104,29 @@ function onImgPick(i, e) {
 
 .img-wrap {
   position: relative;
+  width: 88px;
+  height: 88px;
+  flex: none;
   border-radius: 8px;
 }
 
 .img-tag {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 6px;
+  left: 6px;
   background: rgba(0, 0, 0, 0.45);
   color: #fff;
-  font-size: 12px;
+  font-size: 10px;
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 1px 8px;
 }
 
 .img-close {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 22px;
-  height: 22px;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
   border: none;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.45);
@@ -140,24 +142,35 @@ function onImgPick(i, e) {
 }
 
 .card-body {
-  margin-top: 10px;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
 .card-body.no-img {
-  margin-top: 12px;
+  margin-top: 0;
+}
+
+.close-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
 }
 
 .img-empty {
-  height: 140px;
+  width: 88px;
+  height: 88px;
   background: #f0f0f2;
   border-radius: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   color: #b9bcc8;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -173,6 +186,12 @@ function onImgPick(i, e) {
   min-height: 30px;
 }
 
+.count-row .count {
+  font-size: 21px;
+  font-weight: 700;
+  color: var(--text);
+}
+
 .count-row .icon-btn {
   width: 26px;
   height: 26px;
@@ -185,44 +204,10 @@ function onImgPick(i, e) {
   margin-left: 0;
 }
 
-.num-row {
-  flex: 1;
-  min-width: 0;
-  height: 30px;
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--text);
-  text-align: left;
-}
 
-.num-row::placeholder {
-  color: #b9bcc8;
-}
 
-.num-row:focus {
-  outline: none;
-  border-color: var(--primary);
-}
 
-.img-save {
-  flex: none;
-  height: 30px;
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  font-size: 12px;
-  border: none;
-  border-radius: 6px;
-  background: var(--grad);
-  color: #fff;
-  cursor: pointer;
-}
 
-.img-save:hover {
-  filter: brightness(1.05);
-}
 
 .empty {
   text-align: center;

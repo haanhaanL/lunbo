@@ -198,6 +198,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   text-align: center;
+  padding: 10px;
 }
 
 .mod-full .mod-cell {
@@ -214,7 +215,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 .mod-cell strong {
   display: block;
-  font-size: 22px;
+  font-size: 18px;
   color: var(--text);
 }
 
@@ -261,7 +262,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
   text-align: center;
   background: linear-gradient(135deg, #fff9f3 0%, #fff2f7 100%);
   border-radius: 8px;
-  padding: 10px 0;
+  padding: 8px 0;
   margin-bottom: 12px;
 }
 
@@ -274,7 +275,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 .month-item strong {
   display: block;
-  font-size: 20px;
+  font-size: 17px;
   color: var(--text);
 }
 
@@ -364,7 +365,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 .detail-item strong {
   display: block;
-  font-size: 22px;
+  font-size: 18px;
   color: var(--text);
 }
 

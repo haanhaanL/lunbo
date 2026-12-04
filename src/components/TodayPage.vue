@@ -11,7 +11,8 @@ const {
   removeCard,
   submitCard,
   submitImage,
-  saveCardEdit,
+  applyCardEdit,
+  applyImageEdit,
   setCardImage,
   addImageList,
   removeImageItem,
@@ -72,15 +73,18 @@ const moduleStats = computed(() => {
 })
 
 const dialogImgEl = ref(null)
-const editUid = ref(null)
-const editUrl = ref('')
-const editNum = ref('')
 
 function openDialog(key) {
   state.dialogModule = key
+  state.editingUid = null
+  state.dialogImg = null
+  state.dialogUrl = ''
+  state.dialogCount = ''
   state.error = ''
   state.dialogOpen = true
 }
+
+const dlgTitle = computed(() => (state.editingUid ? '修改数据' : '新增数据'))
 
 const dlgCountLabel = computed(() =>
   state.dialogModule === 'forward'
@@ -99,40 +103,41 @@ async function onDialogImagePick(e) {
   reader.readAsDataURL(file)
 }
 
-async function dialogConfirm() {
-  const mod = state.dialogModule
-  const ok =
-    mod === 'forward'
-      ? await submitCard({ img: state.dialogImg, url: state.dialogUrl, count: state.dialogCount })
-      : submitImage(mod, { img: state.dialogImg, count: state.dialogCount })
-  if (!ok) return
+function closeDialog() {
   state.dialogOpen = false
+  state.editingUid = null
   state.dialogImg = null
   state.dialogUrl = ''
   state.dialogCount = ''
   state.error = ''
 }
 
-function isEditing(card) {
-  return editUid.value === card.uid
-}
-
-async function saveAndClose(card) {
-  state.error = ''
-  const ok = await saveCardEdit(card, {
-    url: editUrl.value,
-    count: editNum.value
-  })
+async function dialogConfirm() {
+  const mod = state.dialogModule
+  const payload = { img: state.dialogImg, url: state.dialogUrl, count: state.dialogCount }
+  let ok
+  if (state.editingUid) {
+    ok =
+      mod === 'forward'
+        ? applyCardEdit(state.editingUid, payload)
+        : applyImageEdit(mod, state.editingUid, payload)
+  } else if (mod === 'forward') {
+    ok = await submitCard(payload)
+  } else {
+    ok = submitImage(mod, payload)
+  }
   if (!ok) return
-  editUid.value = null
-  editUrl.value = ''
-  editNum.value = ''
+  closeDialog()
 }
 
 function startEdit(card) {
-  editUid.value = card.uid
-  editUrl.value = card.linkUrl || ''
-  editNum.value = card.history?.[today] ?? ''
+  state.dialogModule = 'forward'
+  state.editingUid = card.uid
+  state.dialogImg = card.img
+  state.dialogUrl = card.linkUrl || ''
+  state.dialogCount = card.history?.[today] ?? ''
+  state.error = ''
+  state.dialogOpen = true
 }
 
 function onCardImgPick(card, e) {
@@ -181,12 +186,6 @@ function onCardImgPick(card, e) {
           <div v-if="c.img" class="img-wrap">
             <img :src="c.img" alt="" class="img-view" />
             <span class="img-tag">{{ i + 1 }}</span>
-            <button class="img-close" title="删除" @click="removeCard(c)">
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-                <path d="M18 6L6 18" />
-                <path d="M6 6l12 12" />
-              </svg>
-            </button>
           </div>
           <label v-else class="img-empty">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -199,15 +198,8 @@ function onCardImgPick(card, e) {
           </label>
           <div class="card-body" :class="{ 'no-img': !c.img }">
             <div class="link-row">
-              <input
-                v-if="isEditing(c)"
-                v-model="editUrl"
-                class="tag-input"
-                type="text"
-                placeholder="微博链接（留空保持不变）"
-              />
               <a
-                v-else-if="c.linkId"
+                v-if="c.linkId"
                 class="idx-link"
                 :href="c.linkUrl"
                 target="_blank"
@@ -217,19 +209,15 @@ function onCardImgPick(card, e) {
                 {{ c.linkId }}
               </a>
               <span v-else class="idx-link empty-tag">暂无</span>
+              <button class="icon-btn danger" title="删除" @click="removeCard(c)">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                  <path d="M18 6L6 18" />
+                  <path d="M6 6l12 12" />
+                </svg>
+              </button>
             </div>
 
-            <div v-if="isEditing(c)" class="count-row">
-              <input
-                v-model="editNum"
-                class="num-row"
-                type="number"
-                placeholder="数字"
-              />
-              <button class="btn img-save" @click="saveAndClose(c)">保存</button>
-            </div>
-
-            <div v-else class="count-row">
+            <div class="count-row">
               <span class="count">
                 <template v-if="latestCount(c)">{{ latestCount(c).count }}</template>
                 <template v-else>—</template>
@@ -240,7 +228,6 @@ function onCardImgPick(card, e) {
                 </svg>
               </button>
             </div>
-            <p v-if="isEditing(c) && state.error" class="error">{{ state.error }}</p>
           </div>
         </div>
       </div>
@@ -249,30 +236,32 @@ function onCardImgPick(card, e) {
 
     <teleport to="body">
       <transition name="dlg">
-        <div v-if="state.dialogOpen" class="mask" @click="state.dialogOpen = false">
+        <div v-if="state.dialogOpen" class="mask" @click="closeDialog">
           <div class="dialog" @click.stop>
-              <div class="dlg-title">新增数据</div>
+              <div class="dlg-title">{{ dlgTitle }}</div>
             <div class="dlg-body">
-              <label class="dlg-field">
+              <div class="dlg-field">
                 <span>截图 <i class="required">*</i></span>
-                <label class="shot-pick" :class="{ filled: state.dialogImg }">
-                  <img v-if="state.dialogImg" :src="state.dialogImg" alt="" />
-                  <span v-else class="shot-ph">上传图片</span>
+                <div class="shot-area">
+                  <label class="shot-pick" :class="{ filled: state.dialogImg }">
+                    <img v-if="state.dialogImg" :src="state.dialogImg" alt="" />
+                    <span v-else class="shot-ph">上传图片</span>
+                    <input ref="dialogImgEl" type="file" accept="image/*" hidden @change="onDialogImagePick" />
+                  </label>
                   <button
                     v-if="state.dialogImg"
                     class="shot-del"
                     type="button"
                     title="删除"
-                    @click.stop.prevent="state.dialogImg = null"
+                    @click.prevent.stop="state.dialogImg = null"
                   >
                     <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                       <path d="M18 6L6 18" />
                       <path d="M6 6l12 12" />
                     </svg>
                   </button>
-                  <input ref="dialogImgEl" type="file" accept="image/*" hidden @change="onDialogImagePick" />
-                </label>
-              </label>
+                </div>
+              </div>
               <label v-if="state.dialogModule === 'forward'" class="dlg-field">
                 <span>微博链接</span>
                 <input
@@ -292,7 +281,7 @@ function onCardImgPick(card, e) {
               <p v-if="state.error" class="error">{{ state.error }}</p>
             </div>
             <div class="dlg-actions">
-              <button class="dlg-cancel" @click="state.dialogOpen = false">取消</button>
+              <button class="dlg-cancel" @click="closeDialog">取消</button>
               <button
                 class="dlg-ok"
                 :disabled="!state.dialogImg"
@@ -362,7 +351,7 @@ function onCardImgPick(card, e) {
   display: flex;
   gap: 6px;
   background: var(--card);
-  padding: 6px;
+  padding: 4px 6px;
   border-radius: 10px;
   box-shadow: var(--shadow);
   margin-bottom: 12px;
@@ -370,12 +359,12 @@ function onCardImgPick(card, e) {
 
 .module-tab {
   flex: 1;
-  padding: 10px 0;
+  padding: 6px 0;
   border: none;
   background: transparent;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 15px;
+  font-size: 13px;
   color: var(--text);
 }
 
@@ -399,6 +388,7 @@ section > .stat-grid {
   align-items: center;
   justify-content: center;
   gap: 2px;
+  padding: 10px;
 }
 
 .stat-grid .stat span {
@@ -407,6 +397,7 @@ section > .stat-grid {
 
 .stat-grid .stat strong {
   color: var(--text);
+  font-size: 18px;
 }
 
 .add-btn {
@@ -430,17 +421,21 @@ section > .stat-grid {
 
 .img-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: 1fr;
+  gap: 10px;
 }
 
 .img-card {
   padding: 10px;
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  position: relative;
 }
 
 .img-view {
-  width: 100%;
-  height: 140px;
+  width: 88px;
+  height: 88px;
   object-fit: cover;
   border-radius: 8px;
   display: block;
@@ -448,26 +443,29 @@ section > .stat-grid {
 
 .img-wrap {
   position: relative;
+  width: 88px;
+  height: 88px;
+  flex: none;
   border-radius: 8px;
 }
 
 .img-tag {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 6px;
+  left: 6px;
   background: rgba(0, 0, 0, 0.45);
   color: #fff;
-  font-size: 12px;
+  font-size: 10px;
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 1px 8px;
 }
 
 .img-close {
   position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 22px;
-  height: 22px;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
   border: none;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.45);
@@ -483,24 +481,39 @@ section > .stat-grid {
 }
 
 .card-body {
-  margin-top: 10px;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .card-body.no-img {
-  margin-top: 12px;
+  margin-top: 0;
+}
+
+.close-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+
+.link-row .icon-btn.danger {
+  margin-left: auto;
 }
 
 .img-empty {
-  height: 140px;
+  width: 88px;
+  height: 88px;
   background: #f0f0f2;
   border-radius: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
   color: #b9bcc8;
-  font-size: 13px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -612,7 +625,7 @@ section > .stat-grid {
 }
 
 .count {
-  font-size: 18px;
+  font-size: 21px;
   font-weight: 700;
   color: var(--text);
 }
@@ -762,6 +775,10 @@ section > .stat-grid {
   color: var(--text);
   font-size: 13px;
   margin: 10px 0 0;
+}
+
+.shot-area {
+  position: relative;
 }
 
 .shot-pick {
