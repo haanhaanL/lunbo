@@ -5,11 +5,14 @@ import { confirmModal } from './confirm'
 const state = reactive({
   user: '',
   loadedFor: '',
+  day: '',
   cards: [],
   comments: [],
   sign: [],
   building: [],
+  archive: { repost: {}, comment: {}, sign: {}, building: {} },
   dialogOpen: false,
+  dialogModule: 'forward',
   dialogImg: null,
   dialogCount: '',
   dialogUrl: '',
@@ -19,10 +22,50 @@ const state = reactive({
 
 function persist() {
   if (!state.user) return
-  localStorage.setItem(
-    `wb-tracker:repost:${state.user}`,
-    JSON.stringify({ cards: state.cards })
-  )
+  try {
+    localStorage.setItem(
+      `wb-tracker:repost:${state.user}`,
+      JSON.stringify({
+        day: state.day,
+        cards: state.cards,
+        comments: state.comments,
+        sign: state.sign,
+        building: state.building,
+        archive: state.archive
+      })
+    )
+  } catch {
+    state.error = '图片过大，本地存储空间不足'
+  }
+}
+
+function emptyArchive() {
+  return { repost: {}, comment: {}, sign: {}, building: {} }
+}
+
+function archiveCounts(list, target) {
+  for (const it of list) {
+    const n = Number(it.count)
+    if (!it.date || !Number.isFinite(n)) continue
+    target[it.date] = (target[it.date] || 0) + n
+  }
+}
+
+function rollover() {
+  for (const c of state.cards) {
+    for (const [date, count] of Object.entries(c.history || {})) {
+      const n = Number(count)
+      if (!Number.isFinite(n)) continue
+      state.archive.repost[date] = (state.archive.repost[date] || 0) + n
+    }
+  }
+  archiveCounts(state.comments, state.archive.comment)
+  archiveCounts(state.sign, state.archive.sign)
+  archiveCounts(state.building, state.archive.building)
+  state.cards = []
+  state.comments = []
+  state.sign = []
+  state.building = []
 }
 
 const RESERVED = ['show', 'detail', 'status', 'tv', 'fav', 'search', 'u', 'profile']
@@ -81,50 +124,7 @@ async function submitCard({ img, url, count }) {
     card.history[todayStr()] = Number(count)
   }
   persist()
-  if (link) await fetchCard(card)
   return true
-}
-
-async function requestShow(id) {
-  for (let i = 0; i < 2; i++) {
-    const res = await fetch(
-      `/weibo-api/ajax/statuses/show?id=${encodeURIComponent(id)}&locale=zh-CN&isGetLongText=true`
-    )
-    let json
-    try {
-      json = await res.json()
-    } catch {
-      throw new Error(`接口返回 ${res.status}`)
-    }
-    if (json.ok === -100 && i === 0) {
-      await new Promise((r) => setTimeout(r, 1500))
-      continue
-    }
-    return json
-  }
-  throw new Error(
-    '访客 Cookie 获取失败，可稍后重试或把登录 weibo.com 后的 Cookie 粘贴到项目根目录 cookie.txt 并重启 dev 服务'
-  )
-}
-
-async function fetchCard(card) {
-  if (!card.linkId) return
-  state.busy = { ...state.busy, [card.uid]: true }
-  try {
-    const json = await requestShow(card.linkId)
-    if (typeof json.reposts_count !== 'number') {
-      if (json.ok === 0 && json.error_code === 20101) {
-        throw new Error('该微博不存在或已被删除/不可见')
-      }
-      throw new Error(json.message || '未获取到转发数')
-    }
-    card.history[todayStr()] = json.reposts_count
-    persist()
-  } catch (e) {
-    state.error = `「${card.linkId}」抓取失败：${e.message}`
-  } finally {
-    state.busy = { ...state.busy, [card.uid]: false }
-  }
 }
 
 function latestCount(card) {
@@ -158,7 +158,6 @@ async function saveCardEdit(card, { url, count }) {
     linkUrl: card.linkUrl,
     history: { ...(card.history || {}) }
   }
-  let linkChanged = false
   if (url && url.trim()) {
     const s = url.trim()
     const id = parseId(s)
@@ -170,20 +169,15 @@ async function saveCardEdit(card, { url, count }) {
       state.error = '该微博已在卡片列表中'
       return false
     }
-    linkChanged = card.linkId !== id
     card.linkId = id
     card.linkUrl = s.replace(/[?#].*$/, '')
   }
   saveCount(card, count)
-  if (linkChanged) {
-    await fetchCard(card)
-  } else {
-    if (
-      JSON.stringify(before.history) !== JSON.stringify(card.history) ||
-      before.linkUrl !== card.linkUrl
-    ) {
-      persist()
-    }
+  if (
+    JSON.stringify(before.history) !== JSON.stringify(card.history) ||
+    before.linkUrl !== card.linkUrl
+  ) {
+    persist()
   }
   state.error = ''
   return true
@@ -196,8 +190,8 @@ const todayRepost = computed(() =>
   }, 0)
 )
 
-function dayMap() {
-  const map = {}
+const repostDay = computed(() => {
+  const map = { ...state.archive.repost }
   for (const c of state.cards) {
     for (const [date, count] of Object.entries(c.history || {})) {
       const n = Number(count)
@@ -205,9 +199,7 @@ function dayMap() {
     }
   }
   return map
-}
-
-const repostDay = computed(() => dayMap())
+})
 
 function loadImages(user, key) {
   try {
@@ -221,18 +213,6 @@ function loadImages(user, key) {
     )
   } catch {
     return []
-  }
-}
-
-function persistImages(list, key) {
-  if (!state.user) return
-  try {
-    localStorage.setItem(
-      `wb-tracker:${key}:${state.user}`,
-      JSON.stringify(list)
-    )
-  } catch {
-    state.error = '图片过大，本地存储空间不足'
   }
 }
 
@@ -251,7 +231,7 @@ function addImageList(key, fileList) {
     const reader = new FileReader()
     reader.onload = () => {
       list.push({ img: reader.result, count: key === 'sign' ? 1 : null, date: todayStr() })
-      persistImages(list, key)
+      persist()
     }
     reader.readAsDataURL(f)
   }
@@ -261,7 +241,7 @@ function removeImageItem(key, index) {
   const list = imageList(key)
   if (!list) return
   list.splice(index, 1)
-  persistImages(list, key)
+  persist()
 }
 
 function saveImageItem(key, index, draft) {
@@ -270,7 +250,34 @@ function saveImageItem(key, index, draft) {
   const it = list[index]
   if (!it) return
   it.count = draft === '' || draft == null ? null : Number(draft)
-  persistImages(list, key)
+  persist()
+}
+
+function submitImage(key, { img, count }) {
+  const list = imageList(key)
+  if (!list) return false
+  const hasCount = count !== '' && count != null
+  const n = hasCount ? Number(count) : null
+  if (hasCount && (!Number.isFinite(n) || n < 0)) {
+    state.error = '数字不能小于 0'
+    return false
+  }
+  img = img || null
+  if (!img) {
+    state.error = '请上传截图'
+    return false
+  }
+  state.error = ''
+  list.push({ uid: newUid(), img, count: n, date: todayStr() })
+  persist()
+  return true
+}
+
+function setImageListImg(key, index, dataURL) {
+  const it = imageList(key)?.[index]
+  if (!it) return
+  it.img = dataURL
+  persist()
 }
 
 function setCardImage(card, dataURL) {
@@ -283,7 +290,9 @@ export function loadFor(user) {
   if (state.loadedFor === user) return
   state.loadedFor = user
   state.user = user
+  state.day = ''
   state.dialogOpen = false
+  state.dialogModule = 'forward'
   state.dialogImg = null
   state.dialogUrl = ''
   state.error = ''
@@ -292,17 +301,38 @@ export function loadFor(user) {
   state.comments = []
   state.sign = []
   state.building = []
+  state.archive = emptyArchive()
+  let saved = null
   try {
-    const saved = JSON.parse(
-      localStorage.getItem(`wb-tracker:repost:${user}`) || '{"cards":[]}'
-    )
-    state.cards = Array.isArray(saved.cards) ? saved.cards : []
+    saved = JSON.parse(localStorage.getItem(`wb-tracker:repost:${user}`) || 'null')
   } catch {
-    state.cards = []
+    saved = null
   }
-  state.comments = loadImages(user, 'comment')
-  state.sign = loadImages(user, 'sign')
-  state.building = loadImages(user, 'building')
+  if (saved && typeof saved === 'object') {
+    state.cards = Array.isArray(saved.cards) ? saved.cards : []
+    if (saved.day === undefined) {
+      state.comments = loadImages(user, 'comment')
+      state.sign = loadImages(user, 'sign')
+      state.building = loadImages(user, 'building')
+    } else {
+      state.comments = Array.isArray(saved.comments) ? saved.comments : []
+      state.sign = Array.isArray(saved.sign) ? saved.sign : []
+      state.building = Array.isArray(saved.building) ? saved.building : []
+      const arc = saved.archive
+      if (arc && typeof arc === 'object') {
+        for (const k of Object.keys(state.archive)) {
+          if (arc[k] && typeof arc[k] === 'object') state.archive[k] = arc[k]
+        }
+      }
+    }
+    state.day = saved.day || null
+  }
+  const today = todayStr()
+  if (state.day !== today) {
+    rollover()
+    state.day = today
+    persist()
+  }
 }
 
 export function useRepost() {
@@ -310,7 +340,6 @@ export function useRepost() {
     state,
     latestCount,
     submitCard,
-    fetchCard,
     removeCard,
     saveCount,
     saveCardEdit,
@@ -319,6 +348,8 @@ export function useRepost() {
     addImageList,
     removeImageItem,
     saveImageItem,
+    submitImage,
+    setImageListImg,
     setCardImage
   }
 }

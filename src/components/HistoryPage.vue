@@ -14,8 +14,8 @@ function pad(n) {
   return String(n).padStart(2, '0')
 }
 
-function imgDayMap(list) {
-  const map = {}
+function dayMapOf(archive, list) {
+  const map = { ...archive }
   for (const it of list) {
     if (!it.date || it.count === null) continue
     map[it.date] = (map[it.date] || 0) + (Number(it.count) || 0)
@@ -30,8 +30,12 @@ function listSum(list) {
   }, 0)
 }
 
-const commentDay = computed(() => imgDayMap(state.comments))
-const buildingDay = computed(() => imgDayMap(state.building))
+function archiveSum(map) {
+  return Object.values(map).reduce((sum, n) => sum + n, 0)
+}
+
+const commentDay = computed(() => dayMapOf(state.archive.comment, state.comments))
+const buildingDay = computed(() => dayMapOf(state.archive.building, state.building))
 
 function dailyRepost(date) {
   return repostDay.value[date] || 0
@@ -50,8 +54,8 @@ const totalCards = computed(() => {
   for (const date of Object.keys(repostDay.value)) repost += dailyRepost(date)
   return [
     { label: '总转发', value: repost },
-    { label: '总评论', value: listSum(state.comments) },
-    { label: '总盖楼', value: listSum(state.building) }
+    { label: '总评论', value: archiveSum(state.archive.comment) + listSum(state.comments) },
+    { label: '总盖楼', value: archiveSum(state.archive.building) + listSum(state.building) }
   ]
 })
 
@@ -255,7 +259,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   text-align: center;
-  background: var(--bg);
+  background: linear-gradient(135deg, #fff9f3 0%, #fff2f7 100%);
   border-radius: 8px;
   padding: 10px 0;
   margin-bottom: 12px;

@@ -3,13 +3,14 @@ import { ref, computed } from 'vue'
 import { useRepost } from '../composables/repost'
 import { todayStr } from '../composables/store'
 import ImageCards from './ImageCards.vue'
+import StatCards from './StatCards.vue'
 
 const {
   state,
   latestCount,
-  fetchCard,
   removeCard,
   submitCard,
+  submitImage,
   saveCardEdit,
   setCardImage,
   addImageList,
@@ -70,14 +71,24 @@ const moduleStats = computed(() => {
   return []
 })
 
-const anyBusy = computed(() =>
-  state.cards.some((c) => state.busy[c.uid])
-)
-
 const dialogImgEl = ref(null)
 const editUid = ref(null)
 const editUrl = ref('')
 const editNum = ref('')
+
+function openDialog(key) {
+  state.dialogModule = key
+  state.error = ''
+  state.dialogOpen = true
+}
+
+const dlgCountLabel = computed(() =>
+  state.dialogModule === 'forward'
+    ? '转发数'
+    : state.dialogModule === 'comment'
+      ? '评论数'
+      : '盖楼数'
+)
 
 async function onDialogImagePick(e) {
   const file = e.target.files[0]
@@ -89,7 +100,11 @@ async function onDialogImagePick(e) {
 }
 
 async function dialogConfirm() {
-  const ok = await submitCard({ img: state.dialogImg, url: state.dialogUrl, count: state.dialogCount })
+  const mod = state.dialogModule
+  const ok =
+    mod === 'forward'
+      ? await submitCard({ img: state.dialogImg, url: state.dialogUrl, count: state.dialogCount })
+      : submitImage(mod, { img: state.dialogImg, count: state.dialogCount })
   if (!ok) return
   state.dialogOpen = false
   state.dialogImg = null
@@ -153,7 +168,7 @@ function onCardImgPick(card, e) {
     </div>
 
     <template v-if="activeModule === 'forward'">
-      <button class="btn add-btn" @click="state.dialogOpen = true">
+      <button class="btn add-btn" @click="openDialog('forward')">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M12 5v14" />
           <path d="M5 12h14" />
@@ -185,7 +200,7 @@ function onCardImgPick(card, e) {
           <div class="card-body" :class="{ 'no-img': !c.img }">
             <div class="link-row">
               <input
-                v-if="isEditing(c) && !state.busy[c.uid]"
+                v-if="isEditing(c)"
                 v-model="editUrl"
                 class="tag-input"
                 type="text"
@@ -204,7 +219,7 @@ function onCardImgPick(card, e) {
               <span v-else class="idx-link empty-tag">暂无</span>
             </div>
 
-            <div v-if="isEditing(c) && !state.busy[c.uid]" class="count-row">
+            <div v-if="isEditing(c)" class="count-row">
               <input
                 v-model="editNum"
                 class="num-row"
@@ -215,98 +230,90 @@ function onCardImgPick(card, e) {
             </div>
 
             <div v-else class="count-row">
-              <span class="count" :class="{ loading: state.busy[c.uid] }">
-                <template v-if="state.busy[c.uid]">抓取中…</template>
-                <template v-else-if="latestCount(c)">{{ latestCount(c).count }}</template>
+              <span class="count">
+                <template v-if="latestCount(c)">{{ latestCount(c).count }}</template>
                 <template v-else>—</template>
               </span>
-              <button
-                class="icon-btn refresh"
-                :class="{ disabled: !c.linkId || state.busy[c.uid] }"
-                :disabled="!c.linkId || state.busy[c.uid]"
-                title="更新"
-                @click="fetchCard(c)"
-              >
-                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
-                  <path d="M21 3v6h-6" />
-                </svg>
-              </button>
               <button class="icon-btn" title="编辑" @click="startEdit(c)">
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
                 </svg>
               </button>
             </div>
-            <p v-if="isEditing(c) && state.error && !state.busy[c.uid]" class="error">{{ state.error }}</p>
+            <p v-if="isEditing(c) && state.error" class="error">{{ state.error }}</p>
           </div>
         </div>
       </div>
-      <p v-else class="tip empty">暂无记录，点击「新增数据」上传截图或添加链接</p>
-
-      <teleport to="body">
-        <transition name="dlg">
-          <div v-if="state.dialogOpen" class="mask" @click="state.dialogOpen = false">
-            <div class="dialog" @click.stop>
-              <div class="dlg-title">新增数据</div>
-              <p class="dlg-hint">截图和微博链接至少填一项</p>
-              <div class="dlg-body">
-                <label class="dlg-field">
-                  <span>截图</span>
-                  <label class="shot-pick" :class="{ filled: state.dialogImg }">
-                    <img v-if="state.dialogImg" :src="state.dialogImg" alt="" />
-                    <span v-else class="shot-ph">上传图片</span>
-                    <button
-                      v-if="state.dialogImg"
-                      class="shot-del"
-                      type="button"
-                      title="删除"
-                      @click.stop.prevent="state.dialogImg = null"
-                    >
-                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-                        <path d="M18 6L6 18" />
-                        <path d="M6 6l12 12" />
-                      </svg>
-                    </button>
-                    <input ref="dialogImgEl" type="file" accept="image/*" hidden @change="onDialogImagePick" />
-                  </label>
-                </label>
-                <label class="dlg-field">
-                  <span>微博链接</span>
-                  <input
-                    v-model="state.dialogUrl"
-                    placeholder="https://weibo.com/bbb/aaa"
-                  />
-                </label>
-                <label class="dlg-field">
-                  <span>转发数</span>
-                  <input
-                    v-model="state.dialogCount"
-                    min="0"
-                    type="number"
-                    placeholder="数字"
-                  />
-                </label>
-                <p v-if="state.error" class="error">{{ state.error }}</p>
-              </div>
-              <div class="dlg-actions">
-                <button class="dlg-cancel" @click="state.dialogOpen = false">取消</button>
-                <button class="dlg-ok" @click="dialogConfirm">提交</button>
-              </div>
-            </div>
-          </div>
-        </transition>
-      </teleport>
+      <p v-else class="tip empty">暂无记录</p>
     </template>
 
+    <teleport to="body">
+      <transition name="dlg">
+        <div v-if="state.dialogOpen" class="mask" @click="state.dialogOpen = false">
+          <div class="dialog" @click.stop>
+              <div class="dlg-title">新增数据</div>
+            <div class="dlg-body">
+              <label class="dlg-field">
+                <span>截图 <i class="required">*</i></span>
+                <label class="shot-pick" :class="{ filled: state.dialogImg }">
+                  <img v-if="state.dialogImg" :src="state.dialogImg" alt="" />
+                  <span v-else class="shot-ph">上传图片</span>
+                  <button
+                    v-if="state.dialogImg"
+                    class="shot-del"
+                    type="button"
+                    title="删除"
+                    @click.stop.prevent="state.dialogImg = null"
+                  >
+                    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                      <path d="M18 6L6 18" />
+                      <path d="M6 6l12 12" />
+                    </svg>
+                  </button>
+                  <input ref="dialogImgEl" type="file" accept="image/*" hidden @change="onDialogImagePick" />
+                </label>
+              </label>
+              <label v-if="state.dialogModule === 'forward'" class="dlg-field">
+                <span>微博链接</span>
+                <input
+                  v-model="state.dialogUrl"
+                  placeholder="https://weibo.com/bbb/aaa"
+                />
+              </label>
+              <label class="dlg-field">
+                <span>{{ dlgCountLabel }}</span>
+                <input
+                  v-model="state.dialogCount"
+                  min="0"
+                  type="number"
+                  placeholder="数字"
+                />
+              </label>
+              <p v-if="state.error" class="error">{{ state.error }}</p>
+            </div>
+            <div class="dlg-actions">
+              <button class="dlg-cancel" @click="state.dialogOpen = false">取消</button>
+              <button
+                class="dlg-ok"
+                :disabled="!state.dialogImg"
+                @click="dialogConfirm"
+              >提交</button>
+            </div>
+          </div>
+        </div>
+      </transition>
+    </teleport>
+
     <template v-if="activeModule === 'comment'">
-      <ImageCards
-        data-key="comment"
-        :items="state.comments"
-        @add="(f) => addImageList('comment', f)"
-        @remove="(i) => removeImageItem('comment', i)"
-        @save="(i, d) => saveImageItem('comment', i, d)"
-      />
+      <button class="btn add-btn" @click="openDialog('comment')">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M12 5v14" />
+          <path d="M5 12h14" />
+        </svg>
+        新增数据
+      </button>
+
+      <StatCards data-key="comment" />
     </template>
 
     <template v-if="activeModule === 'aiman'">
@@ -333,14 +340,17 @@ function onCardImgPick(card, e) {
         @save="(i, d) => saveImageItem('sign', i, d)"
       />
 
-      <ImageCards
-        v-if="aimanTab === 'building'"
-        data-key="building"
-        :items="state.building"
-        @add="(f) => addImageList('building', f)"
-        @remove="(i) => removeImageItem('building', i)"
-        @save="(i, d) => saveImageItem('building', i, d)"
-      />
+      <template v-if="aimanTab === 'building'">
+        <button class="btn add-btn" @click="openDialog('building')">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+          新增数据
+        </button>
+
+        <StatCards data-key="building" />
+      </template>
     </template>
   </section>
 </template>
@@ -548,14 +558,6 @@ section > .stat-grid {
   flex-shrink: 1;
 }
 
-.idx-link:hover {
-  background: linear-gradient(
-    135deg,
-    rgba(253, 142, 198, 0.24),
-    rgba(255, 143, 64, 0.24)
-  );
-}
-
 .empty-tag {
   color: #b9bcc8;
   background: #f0f0f2;
@@ -732,6 +734,12 @@ section > .stat-grid {
   margin-bottom: 6px;
 }
 
+.dlg-field .required {
+  font-style: normal;
+  color: #ff5c8a;
+  margin-left: 2px;
+}
+
 .dlg-field input {
   width: 100%;
   padding: 9px 12px;
@@ -836,7 +844,13 @@ section > .stat-grid {
   font-weight: 600;
 }
 
-.dlg-ok:hover {
+.dlg-ok:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+}
+
+.dlg-ok:hover:not(:disabled) {
   filter: brightness(1.05);
 }
 
