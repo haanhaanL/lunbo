@@ -90,6 +90,7 @@ function onImgPick(i, e) {
       </div>
     </div>
   </div>
+  <p v-else class="tip empty">暂无记录</p>
 </template>
 
 <style scoped src="./page.css"></style>
