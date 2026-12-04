@@ -86,6 +86,16 @@ function openDialog(key) {
 
 const dlgTitle = computed(() => (state.editingUid ? '修改数据' : '新增数据'))
 
+const dlgHint = computed(() =>
+  state.dialogModule === 'forward' ? '截图和链接至少填一项' : ''
+)
+
+const dlgSubmitReady = computed(() =>
+  state.dialogModule === 'forward'
+    ? !!state.dialogImg || !!state.dialogUrl
+    : !!state.dialogImg
+)
+
 const dlgCountLabel = computed(() =>
   state.dialogModule === 'forward'
     ? '转发数'
@@ -239,9 +249,10 @@ function onCardImgPick(card, e) {
         <div v-if="state.dialogOpen" class="mask" @click="closeDialog">
           <div class="dialog" @click.stop>
               <div class="dlg-title">{{ dlgTitle }}</div>
+              <p v-if="dlgHint" class="dlg-hint">{{ dlgHint }}</p>
             <div class="dlg-body">
               <div class="dlg-field">
-                <span>截图 <i class="required">*</i></span>
+                <span>截图 <i v-if="state.dialogModule !== 'forward'" class="required">*</i></span>
                 <div class="shot-area">
                   <label class="shot-pick" :class="{ filled: state.dialogImg }">
                     <img v-if="state.dialogImg" :src="state.dialogImg" alt="" />
@@ -284,7 +295,7 @@ function onCardImgPick(card, e) {
               <button class="dlg-cancel" @click="closeDialog">取消</button>
               <button
                 class="dlg-ok"
-                :disabled="!state.dialogImg"
+                :disabled="!dlgSubmitReady"
                 @click="dialogConfirm"
               >提交</button>
             </div>

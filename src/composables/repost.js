@@ -101,8 +101,8 @@ async function submitCard({ img, url, count }) {
     }
     link = { id, url: url.trim().replace(/[?#].*$/, '') }
   }
-  if (!img && !link && (count === '' || count == null)) {
-    state.error = '请至少填写其中一项'
+  if (!img && !link) {
+    state.error = '截图和链接至少填一项'
     return false
   }
   if (count !== '' && count != null) {
