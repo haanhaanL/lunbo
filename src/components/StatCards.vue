@@ -160,6 +160,7 @@ function onImgPick(i, e) {
 .empty {
   text-align: center;
   margin-top: 20px;
+  color: #d8d8d8;
 }
 .del-btn {
   position: absolute;

@@ -296,6 +296,7 @@ function onCardImgPick(card, e) {
 .empty {
   text-align: center;
   margin-top: 20px;
+  color: #d8d8d8;
 }
 
 .dlg-field select {
