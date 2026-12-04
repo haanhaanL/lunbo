@@ -6,6 +6,8 @@ import { loadFor } from './composables/repost'
 import Login from './components/Login.vue'
 import TodayPage from './components/TodayPage.vue'
 import HistoryPage from './components/HistoryPage.vue'
+import RankPage from './components/RankPage.vue'
+import ExchangePage from './components/ExchangePage.vue'
 import ProfilePage from './components/ProfilePage.vue'
 import DataDialog from './components/DataDialog.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -16,10 +18,12 @@ const page = ref('today')
 const navs = [
   { key: 'today', label: '今日' },
   { key: 'history', label: '历史' },
+  { key: 'rank', label: '排名' },
+  { key: 'exchange', label: '兑换' },
   { key: 'profile', label: '我的' }
 ]
 
-const titles = { today: '今日数据', history: '历史数据', profile: '' }
+const titles = { today: '今日数据', history: '历史数据', rank: '排名', exchange: '兑换', profile: '' }
 
 const pageTitle = computed(() => titles[page.value])
 const weiboName = computed(() => getWeiboName(currentUser.value) || 'momo')
@@ -49,6 +53,8 @@ watch(currentUser, (u) => loadFor(u), { immediate: true })
     <main class="content">
       <TodayPage v-if="page === 'today'" />
       <HistoryPage v-else-if="page === 'history'" />
+      <RankPage v-else-if="page === 'rank'" />
+      <ExchangePage v-else-if="page === 'exchange'" />
       <ProfilePage v-else-if="page === 'profile'" :user="currentUser" @logout="logout" />
     </main>
 
@@ -75,6 +81,21 @@ watch(currentUser, (u) => loadFor(u), { immediate: true })
             <svg viewBox="0 0 24 24" width="18" height="18">
               <circle cx="12" cy="12" r="9" fill="currentColor" />
               <path d="M12 7.5V12l3 2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </template>
+          <template v-else-if="n.key === 'rank'">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+              <path d="M10 3h4v8h-4z" />
+              <path d="M3.5 7h4.5v9H3.5z" opacity=".75" />
+              <path d="M16 10h4.5v6H16z" opacity=".5" />
+              <path d="M2.5 18.5h19V21h-19z" />
+            </svg>
+          </template>
+          <template v-else-if="n.key === 'exchange'">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+              <path d="M4 9.2V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.2a2.4 2.4 0 0 0 0 4.6V16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.2a2.4 2.4 0 0 0 0-4.6z" />
+              <path d="M12 6v3" stroke="#fff" stroke-width="1.4" stroke-dasharray="0.6 2.6" stroke-linecap="round" />
+              <path d="M12 11v6" stroke="#fff" stroke-width="1.4" stroke-dasharray="0.6 2.6" stroke-linecap="round" />
             </svg>
           </template>
           <template v-else>
