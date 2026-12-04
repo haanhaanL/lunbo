@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { useRepost } from '../composables/repost'
 import { todayStr } from '../composables/store'
+import TodayPanels from './TodayPanels.vue'
 
 const { state, repostDay } = useRepost()
 
@@ -12,15 +13,6 @@ const selected = ref(today)
 
 function pad(n) {
   return String(n).padStart(2, '0')
-}
-
-function dayMapOf(archive, list) {
-  const map = { ...archive }
-  for (const it of list) {
-    if (!it.date || it.count === null) continue
-    map[it.date] = (map[it.date] || 0) + (Number(it.count) || 0)
-  }
-  return map
 }
 
 function listSum(list) {
@@ -34,9 +26,20 @@ function archiveSum(map) {
   return Object.values(map).reduce((sum, n) => sum + n, 0)
 }
 
-const commentDay = computed(() => dayMapOf(state.archive.comment, state.comments))
-const buildingDay = computed(() => dayMapOf(state.archive.building, state.building))
-const signDay = computed(() => dayMapOf(state.archive.sign, state.sign))
+function dayMapOf(map, ...lists) {
+  const merged = { ...map }
+  for (const list of lists) {
+    for (const it of list) {
+      if (!it.date || it.count === null) continue
+      merged[it.date] = (merged[it.date] || 0) + (Number(it.count) || 0)
+    }
+  }
+  return merged
+}
+
+const commentDay = computed(() => dayMapOf(state.archive.comment, state.comments, state.items?.comments || []))
+const buildingDay = computed(() => dayMapOf(state.archive.building, state.building, state.items?.building || []))
+const signDay = computed(() => dayMapOf(state.archive.sign, state.sign, state.items?.sign || []))
 
 function dailyRepost(date) {
   return repostDay.value[date] || 0
@@ -56,9 +59,9 @@ const totalCards = computed(() => {
   for (const date of Object.keys(repostDay.value)) repost += dailyRepost(date)
   return [
     { label: '总转发', value: repost },
-    { label: '总评论', value: archiveSum(state.archive.comment) + listSum(state.comments) },
-    { label: '总签到', value: archiveSum(state.archive.sign) + listSum(state.sign) },
-    { label: '总盖楼', value: archiveSum(state.archive.building) + listSum(state.building) }
+    { label: '总评论', value: archiveSum(state.archive.comment) + listSum(state.comments) + listSum(state.items?.comments || []) },
+    { label: '总签到', value: archiveSum(state.archive.sign) + listSum(state.sign) + listSum(state.items?.sign || []) },
+    { label: '总盖楼', value: archiveSum(state.archive.building) + listSum(state.building) + listSum(state.items?.building || []) }
   ]
 })
 
@@ -134,17 +137,23 @@ function isFuture(date) {
   return date > today
 }
 
-const recentDates = (() => {
-  const arr = []
-  for (let i = 0; i < 3; i++) {
-    const d = new Date()
-    d.setDate(d.getDate() - i)
-    arr.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`)
-  }
-  return arr
-})()
+function monthsAgoDate() {
+  const d = new Date()
+  d.setMonth(d.getMonth() - 3)
+  d.setHours(0, 0, 0, 0)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
 
-const canBackfill = computed(() => recentDates.includes(selected.value))
+function recentThree() {
+  const d = new Date()
+  d.setDate(d.getDate() - 2)
+  d.setHours(0, 0, 0, 0)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+const canBackfill = computed(() => !isFuture(selected.value) && selected.value >= recentThree())
 
 function backfill() {
   state.dialogDate = selected.value
@@ -222,6 +231,8 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
         </div>
       </div>
     </div>
+
+    <TodayPanels :date="selected" />
   </section>
 </template>
 

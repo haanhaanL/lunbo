@@ -4,7 +4,6 @@ import { getSession, saveSession } from './auth'
 import { getWeiboName } from './auth'
 import { loadFor } from './composables/repost'
 import Login from './components/Login.vue'
-import TodayPage from './components/TodayPage.vue'
 import HistoryPage from './components/HistoryPage.vue'
 import RankPage from './components/RankPage.vue'
 import ExchangePage from './components/ExchangePage.vue'
@@ -13,24 +12,23 @@ import DataDialog from './components/DataDialog.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 
 const currentUser = ref(getSession())
-const page = ref('today')
+const page = ref('history')
 
 const navs = [
-  { key: 'today', label: '今日' },
-  { key: 'history', label: '历史' },
+  { key: 'history', label: '打卡' },
   { key: 'rank', label: '排名' },
   { key: 'exchange', label: '兑换' },
   { key: 'profile', label: '我的' }
 ]
 
-const titles = { today: '今日数据', history: '历史数据', rank: '排名', exchange: '兑换', profile: '' }
+const titles = { history: '打卡', rank: '排名', exchange: '兑换', profile: '' }
 
 const pageTitle = computed(() => titles[page.value])
 const weiboName = computed(() => getWeiboName(currentUser.value) || 'momo')
 
 function onLoggedIn(name) {
   currentUser.value = name
-  page.value = 'today'
+  page.value = 'history'
 }
 
 function logout() {
@@ -51,8 +49,7 @@ watch(currentUser, (u) => loadFor(u), { immediate: true })
     </header>
 
     <main class="content">
-      <TodayPage v-if="page === 'today'" />
-      <HistoryPage v-else-if="page === 'history'" />
+      <HistoryPage v-if="page === 'history'" />
       <RankPage v-else-if="page === 'rank'" />
       <ExchangePage v-else-if="page === 'exchange'" />
       <ProfilePage v-else-if="page === 'profile'" :user="currentUser" @logout="logout" />

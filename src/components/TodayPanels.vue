@@ -1,15 +1,16 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { computed } from 'vue'
 import { useRepost } from '../composables/repost'
-import { todayStr } from '../composables/store'
 import StatCards from './StatCards.vue'
+
+const props = defineProps({
+  date: { type: String, default: '' }
+})
 
 const {
   state,
-  latestCount,
   removeCard,
-  setCardImage,
-  todayRepost
+  setCardImage
 } = useRepost()
 
 const modules = [
@@ -18,53 +19,36 @@ const modules = [
   { key: 'sign', label: '签到' },
   { key: 'building', label: '盖楼' }
 ]
-const today = todayStr()
+const editable = computed(() => {
+  if (!props.date) return false
+  const fmt = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const d = new Date()
+  d.setMonth(d.getMonth() - 3)
+  d.setHours(0, 0, 0, 0)
+  return props.date >= fmt(d)
+})
 
-const commentTotal = computed(() =>
-  state.comments.reduce((sum, it) => {
-    const n = Number(it.count)
-    return sum + (Number.isFinite(n) ? n : 0)
-  }, 0)
-)
+const forwardCards = computed(() => {
+  if (props.date && !editable.value) return []
+  const all = [...(state.items?.cards || []), ...state.cards]
+  if (props.date) {
+    return all.filter((c) => c.history && c.history[props.date] != null)
+  }
+  return all
+})
 
-const signTotal = computed(() =>
-  state.sign.reduce((sum, it) => {
-    const n = Number(it.count)
-    return sum + (Number.isFinite(n) ? n : 0)
-  }, 0)
-)
-
-const buildingTotal = computed(() =>
-  state.building.reduce((sum, it) => {
-    const n = Number(it.count)
-    return sum + (Number.isFinite(n) ? n : 0)
-  }, 0)
-)
-
-const moduleStats = computed(() => [
-  { label: '转发', value: todayRepost.value },
-  { label: '评论', value: commentTotal.value },
-  { label: '签到', value: signTotal.value },
-  { label: '盖楼', value: buildingTotal.value }
-])
-
-function openDialog() {
-  state.dialogModule = 'forward'
-  state.editingUid = null
-  state.dialogImg = null
-  state.dialogUrl = ''
-  state.dialogCount = ''
-  state.dialogDate = ''
-  state.error = ''
-  state.dialogOpen = true
+function dateCount(card) {
+  return card.history?.[props.date] ?? '—'
 }
 
 function startEdit(card) {
   state.dialogModule = 'forward'
+  state.dialogDate = props.date
   state.editingUid = card.uid
   state.dialogImg = card.img
   state.dialogUrl = card.linkUrl || ''
-  state.dialogCount = card.history?.[today] ?? ''
+  state.dialogCount = card.history?.[props.date] ?? ''
   state.error = ''
   state.dialogOpen = true
 }
@@ -81,27 +65,12 @@ function onCardImgPick(card, e) {
 </script>
 
 <template>
-  <section>
-    <div class="card today-stats">
-      <div v-for="(s, i) in moduleStats" :key="s.label" class="stat-cell" :class="{ right: i < 3 }">
-        <strong :class="{ zero: !s.value }">{{ s.value || '—' }}</strong>
-        <span>{{ s.label }}</span>
-      </div>
-    </div>
-
-    <button class="btn add-btn" @click="openDialog">
-      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-        <path d="M12 5v14" />
-        <path d="M5 12h14" />
-      </svg>
-      新增数据
-    </button>
-
+  <section v-if="!date || editable">
     <div class="card mod-wrap">
     <div class="mod-block">
       <div class="mod-title">转发</div>
-      <div v-if="state.cards.length" class="img-cards">
-        <div v-for="(c, i) in state.cards" :key="c.uid" class="card img-card">
+      <div v-if="forwardCards.length" class="img-cards">
+        <div v-for="(c, i) in forwardCards" :key="c.uid || i" class="card img-card">
           <div class="pic">
             <a v-if="c.img && c.linkId" class="img-link" :href="c.linkUrl" target="_blank" rel="noopener" :title="c.linkUrl">
               <img :src="c.img" alt="" class="img-view" />
@@ -131,7 +100,7 @@ function onCardImgPick(card, e) {
               暂无
               <input type="file" accept="image/*" hidden @change="onCardImgPick(c, $event)" />
             </label>
-            <button class="icon-btn overlay-btn del-btn" title="删除" @click="removeCard(c)">
+            <button v-if="editable" class="icon-btn overlay-btn del-btn" title="删除" @click="removeCard(c)">
               <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
                 <path d="M18 6L6 18" />
                 <path d="M6 6l12 12" />
@@ -139,8 +108,8 @@ function onCardImgPick(card, e) {
             </button>
           </div>
           <div class="stat-row">
-            <span class="count-badge">{{ latestCount(c)?.count ?? '—' }}</span>
-            <button class="icon-btn" title="编辑" @click="startEdit(c)">
+            <span class="count-badge">{{ dateCount(c) }}</span>
+            <button v-if="editable" class="icon-btn" title="编辑" @click="startEdit(c)">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
               </svg>
@@ -153,17 +122,17 @@ function onCardImgPick(card, e) {
 
     <div class="mod-block">
       <div class="mod-title">评论</div>
-      <StatCards data-key="comment" />
+      <StatCards data-key="comment" :date="date" :editable="editable" />
     </div>
 
     <div class="mod-block">
       <div class="mod-title">签到</div>
-      <StatCards simple data-key="sign" />
+      <StatCards simple data-key="sign" :date="date" :editable="editable" />
     </div>
 
     <div class="mod-block">
       <div class="mod-title">盖楼</div>
-      <StatCards data-key="building" />
+      <StatCards data-key="building" :date="date" />
     </div>
     </div>
 
@@ -173,68 +142,14 @@ function onCardImgPick(card, e) {
 <style scoped src="./page.css"></style>
 
 <style scoped>
-.today-stats {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 10px;
-  margin-bottom: 12px;
-}
 
-.stat-cell {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-}
 
-.stat-cell {
-  position: relative;
-}
 
-.stat-cell.right::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  right: 0;
-  transform: translateY(-50%);
-  width: 1px;
-  height: 36px;
-  background: #ffd9ec;
-}
 
-.stat-cell span {
-  color: #868686;
-  font-size: 12px;
-}
 
-.stat-cell strong {
-  color: var(--text);
-  font-size: 20px;
-}
 
-.stat-cell strong.zero {
-  color: #d8d8d8 !important;
-}
 
-.add-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 100%;
-  padding: 10px 0;
-  font-size: 14px;
-  border-radius: 6px;
-  background: var(--grad);
-  color: #fff;
-  cursor: pointer;
-  margin-bottom: 12px;
-}
 
-.add-btn:hover {
-  filter: brightness(1.05);
-}
 
 .img-cards {
   display: grid;
@@ -403,6 +318,5 @@ function onCardImgPick(card, e) {
   border-radius: 999px;
   background: var(--text);
 }
-
 
 </style>

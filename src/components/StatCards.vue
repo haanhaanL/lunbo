@@ -5,18 +5,37 @@ import { confirmModal } from '../composables/confirm'
 
 const props = defineProps({
   dataKey: { type: String, required: true },
+  date: { type: String, default: '' },
+  editable: { type: Boolean, default: true },
   simple: { type: Boolean, default: false }
 })
 
 const { state, removeImageItem, setImageListImg, newUid } = useRepost()
 
-const items = computed(
-  () => state[{ comment: 'comments', sign: 'sign', building: 'building' }[props.dataKey]] || []
-)
+const all = computed(() => {
+  const mapKey = { comment: 'comments', sign: 'sign', building: 'building' }[props.dataKey]
+  return [...(state.items?.[mapKey] || []), ...(state[mapKey] || [])]
+})
+
+const items = computed(() => {
+  if (props.date && (!props.date || !isRecentDate(props.date))) return []
+  if (props.date) return all.value.filter((x) => x.date === props.date)
+  return all.value
+})
+
+function isRecentDate(date) {
+  const fmt = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const d = new Date()
+  d.setMonth(d.getMonth() - 3)
+  d.setHours(0, 0, 0, 0)
+  return date >= fmt(d)
+}
 
 function startEdit(it) {
   if (!it.uid) it.uid = newUid()
   state.dialogModule = props.dataKey
+  state.dialogDate = props.date
   state.editingUid = it.uid
   state.dialogImg = it.img
   state.dialogUrl = ''
@@ -25,18 +44,18 @@ function startEdit(it) {
   state.dialogOpen = true
 }
 
-async function removeEntry(i) {
+async function removeEntry(it) {
   const ok = await confirmModal('确定删除该截图吗？其记录将一并删除')
   if (!ok) return
-  removeImageItem(props.dataKey, i)
+  removeImageItem(props.dataKey, it)
 }
 
-function onImgPick(i, e) {
+function onImgPick(it, e) {
   const file = e.target.files[0]
   e.target.value = ''
   if (!file || !file.type.startsWith('image/')) return
   const reader = new FileReader()
-  reader.onload = () => setImageListImg(props.dataKey, i, reader.result)
+  reader.onload = () => setImageListImg(props.dataKey, it, reader.result)
   reader.readAsDataURL(file)
 }
 </script>
@@ -71,9 +90,9 @@ function onImgPick(i, e) {
             <path d="M21 15l-5-5L5 21" />
           </svg>
           暂无
-          <input type="file" accept="image/*" hidden @change="onImgPick(i, $event)" />
+          <input type="file" accept="image/*" hidden @change="onImgPick(it, $event)" />
         </label>
-        <button class="icon-btn overlay-btn del-btn" title="删除" @click="removeEntry(i)">
+        <button v-if="editable" class="icon-btn overlay-btn del-btn" title="删除" @click="removeEntry(it)">
           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
             <path d="M18 6L6 18" />
             <path d="M6 6l12 12" />
@@ -82,7 +101,7 @@ function onImgPick(i, e) {
       </div>
       <div class="stat-row">
         <span class="count-badge">{{ it.count ?? '—' }}</span>
-        <button class="icon-btn" title="编辑" @click="startEdit(it)">
+        <button v-if="editable" class="icon-btn" title="编辑" @click="startEdit(it)">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
           </svg>

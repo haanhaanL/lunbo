@@ -5,7 +5,6 @@ import { confirmModal } from './confirm'
 const state = reactive({
   user: '',
   loadedFor: '',
-  day: '',
   cards: [],
   comments: [],
   sign: [],
@@ -14,6 +13,7 @@ const state = reactive({
   dialogOpen: false,
   dialogModule: 'forward',
   dialogDate: '',
+  items: { cards: [], comments: [], sign: [], building: [] },
   editingUid: null,
   dialogImg: null,
   dialogCount: '',
@@ -28,12 +28,12 @@ function persist() {
     localStorage.setItem(
       `wb-tracker:repost:${state.user}`,
       JSON.stringify({
-        day: state.day,
         cards: state.cards,
         comments: state.comments,
         sign: state.sign,
         building: state.building,
-        archive: state.archive
+        archive: state.archive,
+        items: state.items
       })
     )
   } catch {
@@ -45,29 +45,21 @@ function emptyArchive() {
   return { repost: {}, comment: {}, sign: {}, building: {} }
 }
 
-function archiveCounts(list, target) {
-  for (const it of list) {
-    const n = Number(it.count)
-    if (!it.date || !Number.isFinite(n)) continue
-    target[it.date] = (target[it.date] || 0) + n
-  }
+function emptyItems() {
+  return { cards: [], comments: [], sign: [], building: [] }
 }
 
-function rollover() {
-  for (const c of state.cards) {
-    for (const [date, count] of Object.entries(c.history || {})) {
-      const n = Number(count)
-      if (!Number.isFinite(n)) continue
-      state.archive.repost[date] = (state.archive.repost[date] || 0) + n
-    }
+function itemStores(key) {
+  const mapKey = { comment: 'comments', sign: 'sign', building: 'building' }[key]
+  return [state[mapKey], state.items?.[mapKey] || []]
+}
+
+function findItem(key, uid) {
+  for (const list of itemStores(key)) {
+    const found = list.find((x) => x.uid === uid)
+    if (found) return found
   }
-  archiveCounts(state.comments, state.archive.comment)
-  archiveCounts(state.sign, state.archive.sign)
-  archiveCounts(state.building, state.archive.building)
-  state.cards = []
-  state.comments = []
-  state.sign = []
-  state.building = []
+  return null
 }
 
 const RESERVED = ['show', 'detail', 'status', 'tv', 'fav', 'search', 'u', 'profile']
@@ -175,7 +167,7 @@ const todayRepost = computed(() =>
 
 const repostDay = computed(() => {
   const map = { ...state.archive.repost }
-  for (const c of state.cards) {
+  for (const c of [...(state.items?.cards || []), ...state.cards]) {
     for (const [date, count] of Object.entries(c.history || {})) {
       const n = Number(count)
       if (Number.isFinite(n)) map[date] = (map[date] || 0) + n
@@ -220,10 +212,21 @@ function addImageList(key, fileList) {
   }
 }
 
-function removeImageItem(key, index) {
+function removeImageItem(key, item) {
+  if (item && typeof item === 'object' && item.uid) {
+    for (const list of itemStores(key)) {
+      const i = list.findIndex((x) => x.uid === item.uid)
+      if (i !== -1) {
+        list.splice(i, 1)
+        persist()
+        return
+      }
+    }
+    return
+  }
   const list = imageList(key)
   if (!list) return
-  list.splice(index, 1)
+  list.splice(item, 1)
   persist()
 }
 
@@ -284,17 +287,15 @@ function submitImage(key, { img, url, count }) {
   return true
 }
 
-function setImageListImg(key, index, dataURL) {
-  const it = imageList(key)?.[index]
+function setImageListImg(key, item, dataURL) {
+  const it = typeof item === 'object' && item.uid ? findItem(key, item.uid) : imageList(key)?.[item]
   if (!it) return
   it.img = dataURL
   persist()
 }
 
 function applyImageEdit(key, uid, { img, url, count }) {
-  const list = imageList(key)
-  if (!list) return false
-  const it = list.find((x) => x.uid === uid)
+  const it = findItem(key, uid)
   if (!it) return false
   if (key === 'sign') {
     if (img) it.img = img
@@ -336,7 +337,6 @@ export function loadFor(user) {
   if (state.loadedFor === user) return
   state.loadedFor = user
   state.user = user
-  state.day = ''
   state.dialogOpen = false
   state.dialogModule = 'forward'
   state.dialogDate = ''
@@ -350,6 +350,7 @@ export function loadFor(user) {
   state.sign = []
   state.building = []
   state.archive = emptyArchive()
+  state.items = emptyItems()
   let saved = null
   try {
     saved = JSON.parse(localStorage.getItem(`wb-tracker:repost:${user}`) || 'null')
@@ -372,14 +373,12 @@ export function loadFor(user) {
           if (arc[k] && typeof arc[k] === 'object') state.archive[k] = arc[k]
         }
       }
+      if (saved.items && typeof saved.items === 'object') {
+        for (const k of Object.keys(state.items)) {
+          if (Array.isArray(saved.items[k])) state.items[k] = saved.items[k]
+        }
+      }
     }
-    state.day = saved.day || null
-  }
-  const today = todayStr()
-  if (state.day !== today) {
-    rollover()
-    state.day = today
-    persist()
   }
 }
 
