@@ -7,6 +7,7 @@ import Login from './components/Login.vue'
 import TodayPage from './components/TodayPage.vue'
 import HistoryPage from './components/HistoryPage.vue'
 import ProfilePage from './components/ProfilePage.vue'
+import DataDialog from './components/DataDialog.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 
 const currentUser = ref(getSession())
@@ -50,6 +51,8 @@ watch(currentUser, (u) => loadFor(u), { immediate: true })
       <HistoryPage v-else-if="page === 'history'" />
       <ProfilePage v-else-if="page === 'profile'" :user="currentUser" @logout="logout" />
     </main>
+
+    <DataDialog />
 
     <nav class="bottom-nav">
       <div class="nav-inner">

@@ -36,6 +36,7 @@ function archiveSum(map) {
 
 const commentDay = computed(() => dayMapOf(state.archive.comment, state.comments))
 const buildingDay = computed(() => dayMapOf(state.archive.building, state.building))
+const signDay = computed(() => dayMapOf(state.archive.sign, state.sign))
 
 function dailyRepost(date) {
   return repostDay.value[date] || 0
@@ -45,6 +46,7 @@ function dayData(date) {
   return {
     repost: dailyRepost(date),
     comment: commentDay.value[date] || 0,
+    sign: signDay.value[date] || 0,
     building: buildingDay.value[date] || 0
   }
 }
@@ -55,6 +57,7 @@ const totalCards = computed(() => {
   return [
     { label: '总转发', value: repost },
     { label: '总评论', value: archiveSum(state.archive.comment) + listSum(state.comments) },
+    { label: '总签到', value: archiveSum(state.archive.sign) + listSum(state.sign) },
     { label: '总盖楼', value: archiveSum(state.archive.building) + listSum(state.building) }
   ]
 })
@@ -77,6 +80,7 @@ const monthTotals = computed(() => {
   return [
     { label: '月转发', value: repost },
     { label: '月评论', value: monthSum(commentDay.value) },
+    { label: '月签到', value: monthSum(signDay.value) },
     { label: '月盖楼', value: monthSum(buildingDay.value) }
   ]
 })
@@ -86,6 +90,7 @@ const selectedStats = computed(() => {
   return [
     { label: '转发', value: d.repost },
     { label: '评论', value: d.comment },
+    { label: '签到', value: d.sign },
     { label: '盖楼', value: d.building }
   ]
 })
@@ -122,11 +127,34 @@ function nextMonth() {
 
 function hasData(date) {
   const d = dayData(date)
-  return d.repost > 0 || d.comment > 0 || d.building > 0
+  return d.repost > 0 || d.comment > 0 || d.sign > 0 || d.building > 0
 }
 
 function isFuture(date) {
   return date > today
+}
+
+const recentDates = (() => {
+  const arr = []
+  for (let i = 0; i < 3; i++) {
+    const d = new Date()
+    d.setDate(d.getDate() - i)
+    arr.push(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`)
+  }
+  return arr
+})()
+
+const canBackfill = computed(() => recentDates.includes(selected.value))
+
+function backfill() {
+  state.dialogDate = selected.value
+  state.dialogModule = 'forward'
+  state.editingUid = null
+  state.dialogImg = null
+  state.dialogUrl = ''
+  state.dialogCount = ''
+  state.error = ''
+  state.dialogOpen = true
 }
 
 const weekdays = ['一', '二', '三', '四', '五', '六', '日']
@@ -136,7 +164,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
   <section>
     <div class="card mod-full">
       <div v-for="c in totalCards" :key="c.label" class="mod-cell">
-        <strong>{{ c.value }}</strong>
+        <strong :class="{ zero: !c.value }">{{ c.value || '—' }}</strong>
         <span>{{ c.label }}</span>
       </div>
     </div>
@@ -150,7 +178,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
       <div class="month-totals">
         <div v-for="t in monthTotals" :key="t.label" class="month-item">
-          <strong>{{ t.value }}</strong>
+          <strong :class="{ zero: !t.value }">{{ t.value || '—' }}</strong>
           <span>{{ t.label }}</span>
         </div>
       </div>
@@ -174,16 +202,22 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
             @click="!isFuture(c) && (selected = c)"
           >
             {{ Number(c.slice(8)) }}
+            <span v-if="hasData(c)" class="cal-star">★</span>
           </button>
         </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="detail-head">当前日期：{{ selected }}</div>
+    <div class="card detail-card">
+      <button v-if="canBackfill" class="icon-btn hist-edit" title="补数据" @click="backfill">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+        </svg>
+      </button>
+      <div class="detail-head">{{ selected }}</div>
       <div class="detail-stats">
         <div v-for="s in selectedStats" :key="s.label" class="detail-item">
-          <strong>{{ s.value }}</strong>
+          <strong :class="{ zero: !s.value }">{{ s.value || '—' }}</strong>
           <span>{{ s.label }}</span>
         </div>
       </div>
@@ -194,9 +228,28 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 <style scoped src="./page.css"></style>
 
 <style scoped>
+.detail-card {
+  position: relative;
+}
+
+.hist-edit {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  color: var(--text);
+}
+
+
+.zero,
+strong.zero {
+  color: #d8d8d8 !important;
+}
+
 .mod-full {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   text-align: center;
   padding: 10px;
 }
@@ -215,7 +268,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 .mod-cell strong {
   display: block;
-  font-size: 18px;
+  font-size: 20px;
   color: var(--text);
 }
 
@@ -233,14 +286,15 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 .cal-head strong {
   font-size: 15px;
+  color: var(--text);
 }
 
 .cal-nav {
   width: 30px;
   height: 30px;
   border: none;
-  border-radius: 8px;
-  background: var(--bg);
+  border-radius: 999px;
+  background: #ffeaf4;
   color: var(--text);
   font-size: 17px;
   cursor: pointer;
@@ -252,13 +306,14 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 .cal-nav:disabled,
 .cal-nav.dim {
+  background: #f0f0f2;
   color: #b9bcc8;
   cursor: not-allowed;
 }
 
 .month-totals {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   text-align: center;
   background: linear-gradient(135deg, #fff9f3 0%, #fff2f7 100%);
   border-radius: 8px;
@@ -275,7 +330,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 .month-item strong {
   display: block;
-  font-size: 17px;
+  font-size: 20px;
   color: var(--text);
 }
 
@@ -303,14 +358,24 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 }
 
 .cal-day {
+  position: relative;
   width: 100%;
-  aspect-ratio: 1;
+  height: 34px;
   border: none;
   border-radius: 8px;
-  background: #ffeaf4;
+  background: #fff3fa;
   color: var(--text);
   font-size: 13px;
   cursor: pointer;
+}
+
+.cal-star {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 9px;
+  color: #ff8f40;
+  line-height: 1;
 }
 
 .cal-day:hover:not(:disabled):not(.sel) {
@@ -325,11 +390,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 }
 
 .cal-day.has {
-  background: linear-gradient(
-    135deg,
-    rgba(253, 142, 198, 0.16),
-    rgba(255, 143, 64, 0.16)
-  );
+  background: #ffe4f0;
   font-weight: 600;
 }
 
@@ -343,15 +404,31 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
   font-weight: 700;
 }
 
+.cal-day.sel .cal-star {
+  color: #fff;
+}
+
 .detail-head {
   font-size: 13px;
-  color: var(--muted, #868686);
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 10px;
+}
+
+.detail-head::before {
+  content: '';
+  width: 4px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--text);
 }
 
 .detail-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 10px;
   text-align: center;
 }
@@ -365,7 +442,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 
 .detail-item strong {
   display: block;
-  font-size: 18px;
+  font-size: 20px;
   color: var(--text);
 }
 

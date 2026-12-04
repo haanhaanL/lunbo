@@ -4,7 +4,8 @@ import { useRepost } from '../composables/repost'
 import { confirmModal } from '../composables/confirm'
 
 const props = defineProps({
-  dataKey: { type: String, required: true }
+  dataKey: { type: String, required: true },
+  simple: { type: Boolean, default: false }
 })
 
 const { state, removeImageItem, setImageListImg, newUid } = useRepost()
@@ -41,129 +42,96 @@ function onImgPick(i, e) {
 </script>
 
 <template>
-  <div v-if="items.length" class="img-cards">
+    <div v-if="items.length" class="img-cards">
     <div v-for="(it, i) in items" :key="it.uid || i" class="card img-card">
-      <div v-if="it.img" class="img-wrap">
-        <img :src="it.img" alt="" class="img-view" />
-        <span class="img-tag">{{ i + 1 }}</span>
+      <div class="pic">
+        <a v-if="it.img && it.linkId" class="img-link" :href="it.linkUrl" target="_blank" rel="noopener" :title="it.linkUrl">
+          <img :src="it.img" alt="" class="img-view" />
+        </a>
+        <img v-else-if="it.img" :src="it.img" alt="" class="img-view" />
+        <a
+          v-else-if="it.linkId"
+          class="img-empty img-empty-link"
+          :href="it.linkUrl"
+          target="_blank"
+          rel="noopener"
+          :title="it.linkUrl"
+        >
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <path d="M21 15l-5-5L5 21" />
+          </svg>
+          暂无
+        </a>
+        <label v-else class="img-empty">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <path d="M21 15l-5-5L5 21" />
+          </svg>
+          暂无
+          <input type="file" accept="image/*" hidden @change="onImgPick(i, $event)" />
+        </label>
+        <button class="icon-btn overlay-btn del-btn" title="删除" @click="removeEntry(i)">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <path d="M18 6L6 18" />
+            <path d="M6 6l12 12" />
+          </svg>
+        </button>
       </div>
-      <label v-else class="img-empty">
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="3" width="18" height="18" rx="2" />
-          <circle cx="8.5" cy="8.5" r="1.5" />
-          <path d="M21 15l-5-5L5 21" />
-        </svg>
-        暂无
-        <input type="file" accept="image/*" hidden @change="onImgPick(i, $event)" />
-      </label>
-      <button class="icon-btn close-btn danger" title="删除" @click="removeEntry(i)">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-          <path d="M18 6L6 18" />
-          <path d="M6 6l12 12" />
-        </svg>
-      </button>
-      <div class="card-body" :class="{ 'no-img': !it.img }">
-        <div class="count-row">
-          <span class="count">{{ it.count ?? '—' }}</span>
-          <button class="icon-btn" title="编辑" @click="startEdit(it)">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
-            </svg>
-          </button>
-        </div>
+      <div class="stat-row">
+        <span class="count-badge">{{ it.count ?? '—' }}</span>
+        <button class="icon-btn" title="编辑" @click="startEdit(it)">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+          </svg>
+        </button>
       </div>
     </div>
   </div>
-  <p v-else class="tip empty">暂无记录</p>
 </template>
 
 <style scoped src="./page.css"></style>
-
 <style scoped>
+
 .img-cards {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 
 .img-card {
-  padding: 10px;
+  padding: 6px;
+  border: 1px solid #ffd8ec;
+  box-shadow: 0 2px 8px rgba(253, 142, 198, 0.1);
   display: flex;
-  gap: 12px;
-  align-items: stretch;
+  flex-direction: column;
+  gap: 6px;
+  aspect-ratio: 1 / 1;
   position: relative;
+  overflow: hidden;
+}
+
+.pic {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 6px;
+  overflow: hidden;
 }
 
 .img-view {
-  width: 88px;
-  height: 88px;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  border-radius: 8px;
   display: block;
 }
 
-.img-wrap {
-  position: relative;
-  width: 88px;
-  height: 88px;
-  flex: none;
-  border-radius: 8px;
-}
-
-.img-tag {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  font-size: 10px;
-  border-radius: 999px;
-  padding: 1px 8px;
-}
-
-.img-close {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 50%;
-  background: rgba(0, 0, 0, 0.45);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-.img-close:hover {
-  background: rgba(0, 0, 0, 0.65);
-}
-
-.card-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-
-.card-body.no-img {
-  margin-top: 0;
-}
-
-.close-btn {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-}
-
 .img-empty {
-  width: 88px;
-  height: 88px;
+  width: 100%;
+  height: 100%;
   background: #f0f0f2;
-  border-radius: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -174,36 +142,15 @@ function onImgPick(i, e) {
   cursor: pointer;
 }
 
+.img-empty-link {
+  color: #b9bcc8;
+  cursor: pointer;
+  text-decoration: none;
+}
+
 .img-empty:hover {
   background: #e9e9ee;
 }
-
-.count-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-  min-height: 30px;
-}
-
-.count-row .count {
-  font-size: 21px;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.count-row .icon-btn {
-  width: 26px;
-  height: 26px;
-  color: var(--text);
-  margin-left: auto;
-  flex: none;
-}
-
-.count-row .icon-btn + .icon-btn {
-  margin-left: 0;
-}
-
 
 
 
@@ -213,4 +160,47 @@ function onImgPick(i, e) {
   text-align: center;
   margin-top: 20px;
 }
+.del-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+
+.stat-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+}
+
+.stat-row .count-badge {
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 700;
+  padding-left: 4px;
+}
+
+.stat-row .icon-btn {
+  margin-left: auto;
+  width: 26px;
+  height: 26px;
+  color: var(--text);
+}
+
+.img-link {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.img-link .img-view {
+  cursor: pointer;
+}
 </style>
+

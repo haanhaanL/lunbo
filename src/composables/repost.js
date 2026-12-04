@@ -13,6 +13,7 @@ const state = reactive({
   archive: { repost: {}, comment: {}, sign: {}, building: {} },
   dialogOpen: false,
   dialogModule: 'forward',
+  dialogDate: '',
   editingUid: null,
   dialogImg: null,
   dialogCount: '',
@@ -90,16 +91,7 @@ async function submitCard({ img, url, count }) {
   img = img || null
   let link = null
   if (url && url.trim()) {
-    const id = parseId(url)
-    if (!id) {
-      state.error = '链接格式不正确，请输入正确链接，如 https://weibo.com/bbb/aaa'
-      return false
-    }
-    if (state.cards.some((c) => c.linkId === id)) {
-      state.error = '该微博已在卡片列表中'
-      return false
-    }
-    link = { id, url: url.trim().replace(/[?#].*$/, '') }
+    link = { id: url.trim(), url: url.trim().replace(/[?#].*$/, '') }
   }
   if (!img && !link) {
     state.error = '截图和链接至少填一项'
@@ -122,7 +114,7 @@ async function submitCard({ img, url, count }) {
   }
   state.cards.push(card)
   if (count !== '' && count != null) {
-    card.history[todayStr()] = Number(count)
+    card.history[payloadDate()] = Number(count)
   }
   persist()
   return true
@@ -160,18 +152,8 @@ async function saveCardEdit(card, { url, count }) {
     history: { ...(card.history || {}) }
   }
   if (url && url.trim()) {
-    const s = url.trim()
-    const id = parseId(s)
-    if (!id) {
-      state.error = '链接格式不正确，请输入正确链接，如 https://weibo.com/bbb/aaa'
-      return false
-    }
-    if (state.cards.some((c) => c !== card && c.linkId === id)) {
-      state.error = '该微博已在卡片列表中'
-      return false
-    }
-    card.linkId = id
-    card.linkUrl = s.replace(/[?#].*$/, '')
+    card.linkId = url.trim()
+    card.linkUrl = url.trim().replace(/[?#].*$/, '')
   }
   saveCount(card, count)
   if (
@@ -254,22 +236,50 @@ function saveImageItem(key, index, draft) {
   persist()
 }
 
-function submitImage(key, { img, count }) {
+function payloadDate() {
+  return state.dialogDate || todayStr()
+}
+
+function submitImage(key, { img, url, count }) {
   const list = imageList(key)
   if (!list) return false
-  const hasCount = count !== '' && count != null
-  const n = hasCount ? Number(count) : null
-  if (hasCount && (!Number.isFinite(n) || n < 0)) {
-    state.error = '数字不能小于 0'
-    return false
+  const isSign = key === 'sign'
+  let link = null
+  if (!isSign && url && url.trim()) {
+    link = { id: url.trim(), url: url.trim().replace(/[?#].*$/, '') }
   }
   img = img || null
-  if (!img) {
+  if (isSign && !img) {
     state.error = '请上传截图'
     return false
   }
+  if (!isSign && !img && !link) {
+    state.error = '截图和链接至少填一项'
+    return false
+  }
+  let n = null
+  if (isSign) {
+    n = count === '' || count == null ? 1 : Number(count)
+    if (!Number.isFinite(n) || n < 0) {
+      state.error = '数字不能小于 0'
+      return false
+    }
+  } else if (count !== '' && count != null) {
+    n = Number(count)
+    if (!Number.isFinite(n) || n < 0) {
+      state.error = '数字不能小于 0'
+      return false
+    }
+  }
   state.error = ''
-  list.push({ uid: newUid(), img, count: n, date: todayStr() })
+  list.push({
+    uid: newUid(),
+    img,
+    linkId: link ? link.id : null,
+    linkUrl: link ? link.url : null,
+    count: n,
+    date: payloadDate()
+  })
   persist()
   return true
 }
@@ -281,11 +291,21 @@ function setImageListImg(key, index, dataURL) {
   persist()
 }
 
-function applyImageEdit(key, uid, { img, count }) {
+function applyImageEdit(key, uid, { img, url, count }) {
   const list = imageList(key)
   if (!list) return false
   const it = list.find((x) => x.uid === uid)
   if (!it) return false
+  if (key === 'sign') {
+    if (img) it.img = img
+    it.count = count === '' || count == null ? 1 : Number(count)
+    persist()
+    return true
+  }
+  if (url && url.trim()) {
+    it.linkId = url.trim()
+    it.linkUrl = url.trim().replace(/[?#].*$/, '')
+  }
   if (img) it.img = img
   it.count = count === '' || count == null ? null : Number(count)
   persist()
@@ -296,21 +316,12 @@ function applyCardEdit(uid, { img, url, count }) {
   const card = state.cards.find((c) => c.uid === uid)
   if (!card) return false
   if (url && url.trim()) {
-    const id = parseId(url)
-    if (!id) {
-      state.error = '链接格式不正确，请输入正确链接，如 https://weibo.com/bbb/aaa'
-      return false
-    }
-    if (state.cards.some((c) => c.uid !== uid && c.linkId === id)) {
-      state.error = '该微博已在卡片列表中'
-      return false
-    }
-    card.linkId = id
+    card.linkId = url.trim()
     card.linkUrl = url.trim().replace(/[?#].*$/, '')
   }
   if (img) card.img = img
   if (!card.history) card.history = {}
-  card.history[todayStr()] = count === '' || count == null ? null : Number(count)
+  card.history[payloadDate()] = count === '' || count == null ? null : Number(count)
   persist()
   return true
 }
@@ -328,6 +339,7 @@ export function loadFor(user) {
   state.day = ''
   state.dialogOpen = false
   state.dialogModule = 'forward'
+  state.dialogDate = ''
   state.editingUid = null
   state.dialogImg = null
   state.dialogUrl = ''
